@@ -12,10 +12,32 @@ use serde_json::{json, Value as V};
 #[derive(Clone, PartialEq)]
 pub struct Style {
     pub color: Vec3,
+    pub has_base_override: bool,
+    pub alpha: f32,
+    pub alpha_mode: Option<String>,
+    pub alpha_cutoff: Option<f32>,
+    pub double_sided: Option<bool>,
     pub metal: f32,
     pub rough: f32,
     pub team: bool,
     pub emissive: Option<Vec3>,
+    pub emissive_strength: Option<f32>,
+    pub ior: Option<f32>,
+    pub specular: Option<f32>,
+    pub transmission: Option<f32>,
+    pub thickness: Option<f32>,
+    pub attenuation_distance: Option<f32>,
+    pub attenuation_color: Option<Vec3>,
+    pub clearcoat: Option<f32>,
+    pub clearcoat_roughness: Option<f32>,
+    pub direct_material: bool,
+    pub base_color_map: Option<String>,
+    pub orm_map: Option<String>,
+    pub normal_map: Option<String>,
+    pub emissive_map: Option<String>,
+    pub uv_projection: V,
+    pub wrap_s: Option<String>,
+    pub wrap_t: Option<String>,
     pub weight: f64,
     pub grain: String,
     amp: f32,
@@ -27,6 +49,18 @@ pub struct Style {
     axis: String,
     range: Option<Vec2>,
     plate: V,
+}
+impl Style {
+    pub fn is_standalone(&self) -> bool {
+        self.direct_material
+            || self.base_color_map.is_some()
+            || self.orm_map.is_some()
+            || self.normal_map.is_some()
+            || self.emissive_map.is_some()
+            || self.alpha < 0.999
+            || self.alpha_mode.as_deref() == Some("BLEND")
+            || self.transmission.is_some_and(|t| t > 0.0)
+    }
 }
 fn srgb(c: Vec3) -> Vec3 {
     Vec3::from_array(c.clamp(Vec3::ZERO, Vec3::ONE).to_array().map(|x| {
@@ -84,8 +118,49 @@ impl Style {
             weight.is_finite() && weight > 0.,
             "Invalid texel weight on {name}"
         );
+        let opt_f32 = |k: &str| s[k].as_f64().map(|v| v as f32);
+        let opt_str = |k: &str| s[k].as_str().filter(|v| !v.is_empty()).map(str::to_owned);
+        let raw_alpha = pbr["baseColorFactor"]
+            .as_array()
+            .and_then(|a| a.get(3))
+            .and_then(V::as_f64)
+            .map(|v| v as f32)
+            .unwrap_or(1.0);
+        let alpha = opt_f32("alpha")
+            .or_else(|| opt_f32("opacity"))
+            .unwrap_or(raw_alpha);
+        ensure!(
+            alpha.is_finite() && (0.0..=1.0).contains(&alpha),
+            "Invalid alpha on {name}"
+        );
+        let alpha_mode = opt_str("alpha_mode").or_else(|| {
+            raw["alphaMode"]
+                .as_str()
+                .filter(|m| *m != "OPAQUE")
+                .map(str::to_owned)
+        });
+        if let Some(m) = &alpha_mode {
+            ensure!(
+                matches!(m.as_str(), "OPAQUE" | "MASK" | "BLEND"),
+                "Unsupported alpha_mode {m:?} on {name}"
+            );
+        }
+        let ior = opt_f32("ior");
+        if let Some(v) = ior {
+            ensure!(v.is_finite() && v >= 1.0, "Invalid ior on {name}");
+        }
+        let emissive_strength = opt_f32("emissive_strength");
+        if let Some(v) = emissive_strength {
+            ensure!(v.is_finite() && v >= 0.0, "Invalid emissive_strength on {name}");
+        }
+        let has_base_override = s["base_srgb"].vec3().is_some();
         Ok(Self {
             color: s["base_srgb"].vec3().unwrap_or(col),
+            has_base_override,
+            alpha,
+            alpha_mode,
+            alpha_cutoff: opt_f32("alpha_cutoff"),
+            double_sided: s["double_sided"].as_bool(),
             metal: s.num("metallic", met),
             rough: s.num("roughness", pbr.num("roughnessFactor", 0.48)),
             grain: s
@@ -116,6 +191,23 @@ impl Style {
             mottle: s.num("macro_mottle", cfg.num("macro_mottle", 0.12)),
             team: s.flag("team_paint", false),
             emissive,
+            emissive_strength,
+            ior,
+            specular: opt_f32("specular").or_else(|| opt_f32("specular_factor")),
+            transmission: opt_f32("transmission"),
+            thickness: opt_f32("thickness"),
+            attenuation_distance: opt_f32("attenuation_distance"),
+            attenuation_color: s["attenuation_color"].vec3(),
+            clearcoat: opt_f32("clearcoat"),
+            clearcoat_roughness: opt_f32("clearcoat_roughness"),
+            direct_material: s.flag("direct_material", false),
+            base_color_map: opt_str("base_color_map"),
+            orm_map: opt_str("orm_map"),
+            normal_map: opt_str("normal_map"),
+            emissive_map: opt_str("emissive_map"),
+            uv_projection: s["uv_projection"].clone(),
+            wrap_s: opt_str("wrap_s"),
+            wrap_t: opt_str("wrap_t"),
             weight,
             center: s["spun_center"].vec3(),
             axis: s.text("spun_axis", "y").into(),
@@ -256,6 +348,24 @@ impl Surface<'_> {
                 let band = 0.5 + 0.5 * (2. * delta.y.atan2(delta.x) - 0.7).cos();
                 base = saturate(base * (0.76 + 0.34 * band));
                 rough = 0.16 + 0.16 * (1. - band);
+            }
+            "brushed" => {
+                let scale = match s.axis.as_str() {
+                    "z" => Vec3::new(420., 420., 28.),
+                    "y" => Vec3::new(420., 28., 420.),
+                    _ => Vec3::new(28., 420., 420.),
+                };
+                let streak = noise(p * scale) - 0.5;
+                let fine_s = noise(p * (scale * 2.1)) - 0.5;
+                let v = (streak * 0.7 + fine_s * 0.3) * s.amp;
+                base = saturate(base * (1.0 + v * 1.4));
+                rough = (rough - v * 0.45).clamp(0.08, 0.92);
+                let dir = match s.axis.as_str() {
+                    "z" => Vec3::X,
+                    "y" => Vec3::X,
+                    _ => Vec3::Z,
+                };
+                slope += h.project(dir) * (streak * s.amp * 2.0);
             }
             "fresn" => {
                 let fy = (h.p.y - self.range.x) / (self.range.y - self.range.x).max(1e-4);

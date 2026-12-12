@@ -8,18 +8,23 @@ use crate::{
     Job,
 };
 use anyhow::{ensure, Context, Result};
-use glam::{DMat4, Vec3};
+use glam::{DMat4, Vec2, Vec3};
 use image::{
     codecs::png::{CompressionType, FilterType, PngEncoder},
     ExtendedColorType, ImageEncoder,
 };
 use rayon::prelude::*;
 use serde_json::{json, Value as V};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub struct Map {
     label: &'static str,
-    n: u32,
+    w: u32,
+    h: u32,
     channels: usize,
     pixels: Vec<u8>,
 }
@@ -27,10 +32,29 @@ impl Map {
     fn new(label: &'static str, n: usize, channels: usize) -> Self {
         Self {
             label,
-            n: n as u32,
+            w: n as u32,
+            h: n as u32,
             channels,
             pixels: vec![0; n * n * channels],
         }
+    }
+    fn from_image(path: &Path) -> Result<Self> {
+        let img = image::open(path).with_context(|| format!("Loading texture {:?}", path))?;
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        let has_alpha = rgba.pixels().any(|p| p[3] < 255);
+        let (channels, pixels) = if has_alpha {
+            (4, rgba.into_raw())
+        } else {
+            (3, img.to_rgb8().into_raw())
+        };
+        Ok(Self {
+            label: "direct",
+            w,
+            h,
+            channels,
+            pixels,
+        })
     }
     fn format(&self) -> ExtendedColorType {
         if self.channels == 3 {
@@ -42,15 +66,15 @@ impl Map {
     fn png(&self) -> Result<Vec<u8>> {
         let mut data = Vec::new();
         PngEncoder::new_with_quality(&mut data, CompressionType::Fast, FilterType::Adaptive)
-            .write_image(&self.pixels, self.n, self.n, self.format())?;
+            .write_image(&self.pixels, self.w, self.h, self.format())?;
         Ok(data)
     }
     #[cfg(feature = "webp-quality")]
     fn webp(&self, q: f32) -> Result<Vec<u8>> {
         let encoder = if self.channels == 3 {
-            webp::Encoder::from_rgb(&self.pixels, self.n, self.n)
+            webp::Encoder::from_rgb(&self.pixels, self.w, self.h)
         } else {
-            webp::Encoder::from_rgba(&self.pixels, self.n, self.n)
+            webp::Encoder::from_rgba(&self.pixels, self.w, self.h)
         };
         Ok(encoder
             .encode_simple(false, q)
@@ -62,8 +86,8 @@ impl Map {
         let mut bytes = Vec::new();
         image::codecs::webp::WebPEncoder::new_lossless(&mut bytes).write_image(
             &self.pixels,
-            self.n,
-            self.n,
+            self.w,
+            self.h,
             self.format(),
         )?;
         Ok(bytes)
@@ -170,6 +194,9 @@ pub struct Builder {
     materials: Vec<V>,
     primary: Vec<Vec<u8>>,
     secondary: Vec<Vec<u8>>,
+    tex_samplers: Vec<usize>,
+    ext_images: HashMap<(PathBuf, usize), usize>,
+    extensions_used: BTreeSet<String>,
 }
 fn material(cfg: &V, name: &str, base: usize, team: bool, emission: bool) -> V {
     let mut m = json!({"name":name,"doubleSided":cfg.flag("double_sided",false),
@@ -277,22 +304,171 @@ impl Builder {
             .collect::<Result<_>>()?;
         for (main, png) in encoded {
             self.primary.push(main);
+            self.tex_samplers.push(0);
             if job.out_png.is_some() {
                 self.secondary.push(png);
             }
         }
         Ok(())
     }
-    pub fn exclude(&mut self, p: &mut Part) {
+    fn embed_direct_map(
+        &mut self,
+        job: &Job,
+        cfg: &V,
+        dir: &Path,
+        rel: &str,
+        sampler: usize,
+    ) -> Result<usize> {
+        let path = dir.join(rel);
+        let key = (path.clone(), sampler);
+        if let Some(&idx) = self.ext_images.get(&key) {
+            return Ok(idx);
+        }
+        let map = Map::from_image(&path)?;
+        let png = if job.no_webp || job.out_png.is_some() {
+            map.png()?
+        } else {
+            Vec::new()
+        };
+        let main = if job.no_webp {
+            png.clone()
+        } else {
+            map.webp(cfg.num("webp_quality", 90.))?
+        };
+        let idx = self.primary.len();
+        self.primary.push(main);
+        self.tex_samplers.push(sampler);
+        if job.out_png.is_some() {
+            self.secondary.push(png);
+        }
+        self.ext_images.insert(key, idx);
+        Ok(idx)
+    }
+    pub fn exclude(&mut self, job: &Job, cfg: &V, dir: &Path, p: &mut Part) -> Result<()> {
+        if p.style.uv_projection.is_object() {
+            apply_uv_projection(p)?;
+        }
         p.material = self.materials.len();
-        let style = &p.style;
+        let style = p.style.clone();
+        let proj_mode = style.uv_projection.text("mode", "");
+        let wrap_s_repeat =
+            style.wrap_s.as_deref() == Some("repeat") || proj_mode == "cylindrical";
+        let wrap_t_repeat = style.wrap_t.as_deref() == Some("repeat");
+        let sampler = match (wrap_s_repeat, wrap_t_repeat) {
+            (false, false) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+            (false, true) => 3,
+        };
         let linear = Vec3::from_array(style.color.to_array().map(|x| x.clamp(0., 1.).powf(2.2)));
-        let mut mat = json!({"name":format!("ExcludedPBR_{}",p.name),"doubleSided":false,
-            "pbrMetallicRoughness":{"baseColorFactor":linear.extend(1.),"metallicFactor":style.metal,"roughnessFactor":style.rough}});
-        if let Some(em) = style.emissive {
+        let base_factor = if style.base_color_map.is_some() && !style.has_base_override {
+            [1.0, 1.0, 1.0, style.alpha]
+        } else {
+            [linear.x, linear.y, linear.z, style.alpha]
+        };
+        let mut pbr = json!({
+            "baseColorFactor": base_factor,
+            "metallicFactor": if style.orm_map.is_some() { 1.0 } else { style.metal },
+            "roughnessFactor": if style.orm_map.is_some() { 1.0 } else { style.rough }
+        });
+        if let Some(rel) = &style.base_color_map {
+            let idx = self.embed_direct_map(job, cfg, dir, rel, sampler)?;
+            pbr["baseColorTexture"] = json!({"index": idx});
+        }
+        let mut mat = json!({
+            "name": format!("ExcludedPBR_{}", p.name),
+            "doubleSided": style.double_sided.unwrap_or(cfg.flag("double_sided", false)),
+            "pbrMetallicRoughness": pbr
+        });
+        if let Some(rel) = &style.orm_map {
+            let idx = self.embed_direct_map(job, cfg, dir, rel, sampler)?;
+            mat["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({"index": idx});
+            mat["occlusionTexture"] = json!({"index": idx, "strength": 1.0});
+        }
+        if let Some(rel) = &style.normal_map {
+            let idx = self.embed_direct_map(job, cfg, dir, rel, sampler)?;
+            mat["normalTexture"] = json!({"index": idx, "scale": 1.0});
+        }
+        if let Some(rel) = &style.emissive_map {
+            let idx = self.embed_direct_map(job, cfg, dir, rel, sampler)?;
+            mat["emissiveTexture"] = json!({"index": idx});
+            let em = style.emissive.unwrap_or(Vec3::ONE).clamp(Vec3::ZERO, Vec3::ONE);
+            mat["emissiveFactor"] = json!(em);
+        } else if let Some(em) = style.emissive {
             mat["emissiveFactor"] = json!(em.clamp(Vec3::ZERO, Vec3::ONE));
         }
+        let alpha_mode = style
+            .alpha_mode
+            .as_deref()
+            .or_else(|| (style.alpha < 0.999).then_some("BLEND"));
+        if let Some(mode) = alpha_mode {
+            if mode != "OPAQUE" {
+                mat["alphaMode"] = json!(mode);
+            }
+            if mode == "MASK" {
+                if let Some(cut) = style.alpha_cutoff {
+                    mat["alphaCutoff"] = json!(cut);
+                }
+            }
+        }
+        let mut exts = serde_json::Map::new();
+        if let Some(ior) = style.ior {
+            exts.insert("KHR_materials_ior".into(), json!({"ior": ior}));
+            self.extensions_used.insert("KHR_materials_ior".into());
+        }
+        if let Some(spec) = style.specular {
+            exts.insert("KHR_materials_specular".into(), json!({"specularFactor": spec}));
+            self.extensions_used.insert("KHR_materials_specular".into());
+        }
+        if let Some(tr) = style.transmission {
+            exts.insert(
+                "KHR_materials_transmission".into(),
+                json!({"transmissionFactor": tr}),
+            );
+            self.extensions_used
+                .insert("KHR_materials_transmission".into());
+        }
+        if style.thickness.is_some()
+            || style.attenuation_distance.is_some()
+            || style.attenuation_color.is_some()
+        {
+            let mut vol = serde_json::Map::new();
+            if let Some(t) = style.thickness {
+                vol.insert("thicknessFactor".into(), json!(t));
+            }
+            if let Some(d) = style.attenuation_distance {
+                vol.insert("attenuationDistance".into(), json!(d));
+            }
+            if let Some(c) = style.attenuation_color {
+                vol.insert("attenuationColor".into(), json!(c.clamp(Vec3::ZERO, Vec3::ONE)));
+            }
+            exts.insert("KHR_materials_volume".into(), V::Object(vol));
+            self.extensions_used.insert("KHR_materials_volume".into());
+        }
+        if style.clearcoat.is_some() || style.clearcoat_roughness.is_some() {
+            let mut cc = serde_json::Map::new();
+            if let Some(f) = style.clearcoat {
+                cc.insert("clearcoatFactor".into(), json!(f));
+            }
+            if let Some(r) = style.clearcoat_roughness {
+                cc.insert("clearcoatRoughnessFactor".into(), json!(r));
+            }
+            exts.insert("KHR_materials_clearcoat".into(), V::Object(cc));
+            self.extensions_used.insert("KHR_materials_clearcoat".into());
+        }
+        if let Some(es) = style.emissive_strength {
+            exts.insert(
+                "KHR_materials_emissive_strength".into(),
+                json!({"emissiveStrength": es}),
+            );
+            self.extensions_used
+                .insert("KHR_materials_emissive_strength".into());
+        }
+        if !exts.is_empty() {
+            mat["extensions"] = V::Object(exts);
+        }
         self.materials.push(mat);
+        Ok(())
     }
     pub fn finish(self, job: &Job, cfg: &V, scene: &Scene, jobs: &[Decal]) -> Result<()> {
         let mut glb = Document::default();
@@ -312,10 +488,98 @@ impl Builder {
         doc["meshes"] = V::Array(std::mem::take(&mut glb.meshes));
         doc["accessors"] = V::Array(std::mem::take(&mut glb.accessors));
         if let Some(path) = &job.out_png {
-            glb.write(path, doc.clone(), self.secondary, false)?;
+            glb.write(
+                path,
+                doc.clone(),
+                self.secondary,
+                &self.tex_samplers,
+                &self.extensions_used,
+                false,
+            )?;
         }
-        glb.write(&job.output, doc, self.primary, !job.no_webp)
+        glb.write(
+            &job.output,
+            doc,
+            self.primary,
+            &self.tex_samplers,
+            &self.extensions_used,
+            !job.no_webp,
+        )
     }
+}
+
+fn apply_uv_projection(p: &mut Part) -> Result<()> {
+    let proj = &p.style.uv_projection;
+    let mode = proj.text("mode", "planar");
+    let axis = proj.text("axis", "y");
+    let (lo, hi) = bounds(p.mesh.verts.iter().map(|v| v.p));
+    let mid = (lo + hi) * 0.5;
+    let span = (hi - lo).max(Vec3::splat(1e-5));
+    let vec2_opt = |k: &str| -> Option<Vec2> {
+        let a = proj[k].as_array()?;
+        Some(Vec2::new(a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32))
+    };
+    match mode {
+        "planar" => {
+            let (def_c, def_s) = match axis {
+                "x" => (Vec2::new(mid.z, mid.y), Vec2::new(span.z, span.y)),
+                "z" => (Vec2::new(mid.x, mid.y), Vec2::new(span.x, span.y)),
+                _ => (Vec2::new(mid.x, mid.z), Vec2::new(span.x, span.z)),
+            };
+            let center = vec2_opt("center").unwrap_or(def_c);
+            let size = vec2_opt("size").unwrap_or(def_s).max(Vec2::splat(1e-5));
+            let normal_min = proj["normal_min"].as_f64().map(|v| v as f32);
+            let border = vec2_opt("border_uv").unwrap_or(Vec2::splat(0.01));
+            let flip_u = proj.flag("flip_u", false);
+            let flip_v = proj.flag("flip_v", false);
+            for v in &mut p.mesh.verts {
+                let (a, b, ndot) = match axis {
+                    "x" => (v.p.z, v.p.y, v.n.x),
+                    "z" => (v.p.x, -v.p.y, v.n.z),
+                    _ => (v.p.x, v.p.z, v.n.y),
+                };
+                if let Some(min_dot) = normal_min {
+                    if ndot < min_dot {
+                        v.uv = border;
+                        continue;
+                    }
+                }
+                let mut u = ((a - center.x) / size.x + 0.5).clamp(0.002, 0.998);
+                let mut tv = ((b - center.y) / size.y + 0.5).clamp(0.002, 0.998);
+                if flip_u {
+                    u = 1.0 - u;
+                }
+                if flip_v {
+                    tv = 1.0 - tv;
+                }
+                v.uv = Vec2::new(u, tv);
+            }
+        }
+        "cylindrical" => {
+            let (def_c, h_lo, h_span) = match axis {
+                "x" => (Vec2::new(mid.y, mid.z), lo.x, span.x),
+                "z" => (Vec2::new(mid.x, mid.y), lo.z, span.z),
+                _ => (Vec2::new(mid.x, mid.z), lo.y, span.y),
+            };
+            let center = vec2_opt("center").unwrap_or(def_c);
+            let phase = proj.num("phase_deg", 0.0).to_radians();
+            let repeat = proj.num("repeat", 1.0);
+            for v in &mut p.mesh.verts {
+                let (dx, dz, h) = match axis {
+                    "x" => (v.p.y - center.x, v.p.z - center.y, v.p.x),
+                    "z" => (v.p.x - center.x, v.p.y - center.y, v.p.z),
+                    _ => (v.p.x - center.x, v.p.z - center.y, v.p.y),
+                };
+                let ang = dz.atan2(dx) + phase;
+                let u = (ang / std::f32::consts::TAU + 0.5) * repeat;
+                let tv = ((h - h_lo) / h_span).clamp(0.0, 1.0);
+                v.uv = Vec2::new(u, tv);
+            }
+        }
+        other => anyhow::bail!("Unsupported uv_projection mode {other:?} on {}", p.name),
+    }
+    p.mesh.tangents();
+    Ok(())
 }
 
 #[derive(Default)]
@@ -536,13 +800,28 @@ impl Document {
         Ok(vec![self.node(wrapper)])
     }
 
-    fn write(&mut self, path: &Path, mut doc: V, images: Vec<Vec<u8>>, webp: bool) -> Result<()> {
+    fn write(
+        &mut self,
+        path: &Path,
+        mut doc: V,
+        images: Vec<Vec<u8>>,
+        tex_samplers: &[usize],
+        extensions_used: &BTreeSet<String>,
+        webp: bool,
+    ) -> Result<()> {
         use std::io::{BufWriter, Write};
         // Reuse the geometry between the optional PNG twin and the WebP build.
         let (len, count) = (self.data.len(), self.views.len());
+        let mut used: BTreeSet<String> = extensions_used.clone();
         if !images.is_empty() {
-            doc["samplers"] =
-                json!([{"magFilter":9729,"minFilter":9987,"wrapS":33071,"wrapT":33071}]);
+            let max_sampler = tex_samplers.iter().copied().max().unwrap_or(0);
+            let sampler_defs = [
+                json!({"magFilter":9729,"minFilter":9987,"wrapS":33071,"wrapT":33071}),
+                json!({"magFilter":9729,"minFilter":9987,"wrapS":10497,"wrapT":33071}),
+                json!({"magFilter":9729,"minFilter":9987,"wrapS":10497,"wrapT":10497}),
+                json!({"magFilter":9729,"minFilter":9987,"wrapS":33071,"wrapT":10497}),
+            ];
+            doc["samplers"] = json!(&sampler_defs[..=max_sampler]);
             doc["textures"] = json!([]);
             doc["images"] = json!([]);
             for (i, bytes) in images.into_iter().enumerate() {
@@ -552,18 +831,21 @@ impl Document {
                 doc["images"].as_array_mut().unwrap().push(
                     json!({"bufferView":view,"mimeType":if webp{"image/webp"}else{"image/png"}}),
                 );
+                let samp = tex_samplers.get(i).copied().unwrap_or(0);
                 let texture = if webp {
-                    json!({"sampler":0,"extensions":{"EXT_texture_webp":{"source":i}}})
+                    json!({"sampler":samp,"extensions":{"EXT_texture_webp":{"source":i}}})
                 } else {
-                    json!({"sampler":0,"source":i})
+                    json!({"sampler":samp,"source":i})
                 };
                 doc["textures"].as_array_mut().unwrap().push(texture);
             }
             if webp {
-                for k in ["extensionsUsed", "extensionsRequired"] {
-                    doc[k] = json!(["EXT_texture_webp"]);
-                }
+                used.insert("EXT_texture_webp".into());
+                doc["extensionsRequired"] = json!(["EXT_texture_webp"]);
             }
+        }
+        if !used.is_empty() {
+            doc["extensionsUsed"] = json!(used.into_iter().collect::<Vec<_>>());
         }
         doc["bufferViews"] = json!(self.views);
         doc["buffers"] = json!([{"byteLength":self.data.len()}]);

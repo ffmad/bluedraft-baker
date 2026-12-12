@@ -152,7 +152,10 @@ pub fn split(parts: Vec<Part>, jobs: &[Decal], diag: f32, boost: f32) -> Vec<Par
     let mut count = 0;
     for part in parts {
         let mut groups: Vec<([i32; 4], Vec<&Decal>)> = vec![];
-        for job in jobs.iter().filter(|j| j.matches(&part) && !part.ecad()) {
+        for job in jobs
+            .iter()
+            .filter(|j| j.matches(&part) && !part.ecad() && !part.style.is_standalone())
+        {
             let k = (job.n * 100.)
                 .extend(job.origin.dot(job.n) * 10000.)
                 .to_array()

@@ -120,7 +120,7 @@ fn run(job: Job) -> Result<()> {
         if p.ecad() {
             continue;
         }
-        if config::matches(&excludes, &p.name) {
+        if config::matches(&excludes, &p.name) || p.style.is_standalone() {
             excluded.push(i);
             continue;
         }
@@ -158,7 +158,7 @@ fn run(job: Job) -> Result<()> {
         atlas_count += 1;
     }
     for id in &excluded {
-        output.exclude(&mut scene.parts[*id]);
+        output.exclude(&job, &cfg, dir, &mut scene.parts[*id])?;
     }
     ensure!(
         atlas_count + excluded.len() > 0,

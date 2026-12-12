@@ -371,3 +371,99 @@ fn quick_start_bakes_the_shipped_dial() {
         assert_eq!(image::image_dimensions(path).unwrap(), (1024, 1024));
     }
 }
+
+#[test]
+fn optical_khr_extensions_and_direct_planar_cylindrical_maps() {
+    let c = Case::new("optical_direct");
+    c.panel(json!([
+        {"name":"root","children":[1,2,3]},
+        {"name":"frosted_lens","mesh":0},
+        {"name":"faceplate","mesh":0,"translation":[0.4,0,0]},
+        {"name":"led_ring","mesh":0,"translation":[-0.4,0,0]}
+    ]));
+    image::RgbImage::from_pixel(64, 32, image::Rgb([220, 40, 10]))
+        .save(c.0.join("face.png"))
+        .unwrap();
+    image::RgbImage::from_pixel(32, 16, image::Rgb([30, 140, 255]))
+        .save(c.0.join("led.png"))
+        .unwrap();
+    c.write(
+        "recipe.json",
+        json!({
+            "preset": "industrial_clean",
+            "res": 64,
+            "ao_dirs": 4,
+            "ao_sm_res": 32,
+            "split_patterns": ["*"],
+            "part_styles": {
+                "frosted_lens": {
+                    "base_srgb": [0.95, 0.96, 0.98],
+                    "alpha": 0.42,
+                    "alpha_mode": "BLEND",
+                    "metallic": 0.0,
+                    "roughness": 0.28,
+                    "ior": 1.54,
+                    "specular": 0.55
+                },
+                "faceplate": {
+                    "base_color_map": "face.png",
+                    "metallic": 0.72,
+                    "roughness": 0.34,
+                    "uv_projection": { "mode": "planar", "axis": "z", "normal_min": 0.3 }
+                },
+                "led_ring": {
+                    "base_color_map": "led.png",
+                    "emissive_map": "led.png",
+                    "emissive": [1.0, 1.0, 1.0],
+                    "emissive_strength": 2.6,
+                    "metallic": 0.0,
+                    "roughness": 0.16,
+                    "uv_projection": { "mode": "cylindrical", "axis": "y", "phase_deg": 45.0 }
+                }
+            }
+        })
+        .to_string(),
+    );
+    c.ok(&[
+        "bake",
+        "--in",
+        "panel.glb",
+        "--config",
+        "recipe.json",
+        "--out",
+        "out.glb",
+        "--out-png",
+        "out_png.glb",
+    ]);
+    let bytes = c.read("out_png.glb");
+    gltf::Gltf::from_slice(&bytes).unwrap();
+    let g = gltf::binary::Glb::from_slice(&bytes).unwrap();
+    let j: Value = serde_json::from_slice(&g.json).unwrap();
+    let exts = j["extensionsUsed"].as_array().unwrap();
+    for required in [
+        "KHR_materials_ior",
+        "KHR_materials_specular",
+        "KHR_materials_emissive_strength",
+    ] {
+        assert!(exts.iter().any(|e| e == required), "Missing {required} in {exts:?}");
+    }
+    let mats = j["materials"].as_array().unwrap();
+    assert_eq!(mats.len(), 3);
+    let lens = mats.iter().find(|m| m["name"] == "ExcludedPBR_frosted_lens").unwrap();
+    assert_eq!(lens["alphaMode"], "BLEND");
+    assert!((lens["pbrMetallicRoughness"]["baseColorFactor"][3].as_f64().unwrap() - 0.42).abs() < 1e-4);
+    assert!((lens["extensions"]["KHR_materials_ior"]["ior"].as_f64().unwrap() - 1.54).abs() < 1e-4);
+    let led = mats.iter().find(|m| m["name"] == "ExcludedPBR_led_ring").unwrap();
+    assert!((led["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"].as_f64().unwrap() - 2.6).abs() < 1e-4);
+    assert_eq!(
+        led["pbrMetallicRoughness"]["baseColorTexture"]["index"],
+        led["emissiveTexture"]["index"],
+        "Shared base_color_map and emissive_map should deduplicate image embedding"
+    );
+    // Cylindrical LED map uses repeat-S sampler (index 1)
+    let led_tex = led["emissiveTexture"]["index"].as_u64().unwrap() as usize;
+    assert_eq!(j["textures"][led_tex]["sampler"], 1);
+    assert_eq!(j["samplers"][1]["wrapS"], 10497);
+    // Only 2 unique images embedded (face.png + led.png)
+    assert_eq!(j["images"].as_array().unwrap().len(), 2);
+}
