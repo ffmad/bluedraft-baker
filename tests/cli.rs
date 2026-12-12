@@ -1,0 +1,373 @@
+//! Exercise the shipped binary in an empty working directory with no PATH.
+//! All fixtures (including the UV-less glTF panel) are generated from scratch.
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Command, Output},
+};
+
+struct Case(PathBuf);
+impl Drop for Case {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+impl Case {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("bd-baker {name}-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        Self(root)
+    }
+    fn write(&self, name: &str, data: impl AsRef<[u8]>) {
+        fs::write(self.0.join(name), data).unwrap();
+    }
+    fn panel(&self, nodes: Value) {
+        let mut data: Vec<u8> = [
+            -0.1_f32, -0.1, 0., 0.1, -0.1, 0., 0.1, 0.1, 0., -0.1, 0.1, 0.,
+        ]
+        .into_iter()
+        .flat_map(f32::to_le_bytes)
+        .collect();
+        data.extend([0u16, 1, 2, 0, 2, 3].into_iter().flat_map(u16::to_le_bytes));
+        let mut j=serde_json::to_vec(&json!({
+            "asset":{"version":"2.0","extras":{"sculta_unit":"mm"}},"scene":0,"scenes":[{"nodes":[0]}],"nodes":nodes,
+            "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],
+            "materials":[{"name":"plastic"}],"buffers":[{"byteLength":60}],
+            "bufferViews":[{"buffer":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":12}],
+            "accessors":[
+                {"bufferView":0,"componentType":5126,"type":"VEC3","count":4,"min":[-0.1,-0.1,0],"max":[0.1,0.1,0]},
+                {"bufferView":1,"componentType":5123,"type":"SCALAR","count":6}
+            ]
+        })).unwrap();
+        while !j.len().is_multiple_of(4) {
+            j.push(b' ');
+        }
+        let mut bytes = b"glTF".to_vec();
+        for n in [2, (28 + j.len() + data.len()) as u32, j.len() as u32] {
+            bytes.extend(n.to_le_bytes());
+        }
+        bytes.extend(b"JSON");
+        bytes.extend(j);
+        bytes.extend((data.len() as u32).to_le_bytes());
+        bytes.extend(b"BIN\0");
+        bytes.extend(data);
+        self.write("panel.glb", bytes);
+    }
+    fn run(&self, args: &[&str], threads: &str) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_bluedraft-baker"))
+            .args(args)
+            .current_dir(&self.0)
+            .env("PATH", "")
+            .env("RAYON_NUM_THREADS", threads)
+            .output()
+            .unwrap()
+    }
+    fn ok(&self, args: &[&str]) -> String {
+        let out = self.run(args, "2");
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+    fn read(&self, name: &str) -> Vec<u8> {
+        fs::read(self.0.join(name)).unwrap()
+    }
+    fn inspect(&self, name: &str, size: u32, webp: bool) -> Value {
+        let bytes = self.read(name);
+        assert_eq!(
+            u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize,
+            bytes.len()
+        );
+        if !webp {
+            gltf::Gltf::from_slice(&bytes).unwrap();
+        }
+        let g = gltf::binary::Glb::from_slice(&bytes).unwrap();
+        let j: Value = serde_json::from_slice(&g.json).unwrap();
+        let bin = g.bin.unwrap();
+        assert_eq!(j["extensionsRequired"][0] == "EXT_texture_webp", webp);
+        for image in j["images"].as_array().unwrap() {
+            let view = &j["bufferViews"][image["bufferView"].as_u64().unwrap() as usize];
+            let i = view["byteOffset"].as_u64().unwrap() as usize;
+            let n = view["byteLength"].as_u64().unwrap() as usize;
+            let data = &bin[i..i + n];
+            assert_eq!(
+                image["mimeType"],
+                if webp { "image/webp" } else { "image/png" }
+            );
+            let map = image::load_from_memory(data).unwrap();
+            assert_eq!((map.width(), map.height()), (size, size));
+        }
+        j
+    }
+}
+
+#[test]
+fn standalone_diagnostics() {
+    let c = Case::new("diagnostics");
+    let j: Value = serde_json::from_str(&c.ok(&["doctor", "--json"])).unwrap();
+    assert_eq!(j["ready"], true);
+    assert_eq!(j["kernel"], "rust");
+    assert_eq!(j["webp_quality"], cfg!(feature = "webp-quality"));
+    assert_eq!(j["plates"].as_array().unwrap().len(), 2);
+    assert!(c
+        .ok(&["--version"])
+        .contains(j["version"].as_str().unwrap()));
+}
+
+#[test]
+fn builtin_texture_dual_output_and_automatic_uvs() {
+    let c = Case::new("builtin");
+    c.panel(json!([{"name":"panel","mesh":0}]));
+    c.write(
+        "recipe.json",
+        json!({"preset":"industrial_clean","ao_dirs":4,"ao_sm_res":64,
+            "styles":{"plastic":{"plate":{"dir":"builtin:micro_pbt_polymer"}}}
+        })
+        .to_string(),
+    );
+    c.ok(&[
+        "bake",
+        "--input",
+        "panel.glb",
+        "--materials",
+        "recipe.json",
+        "--output",
+        "web.glb",
+        "--out-png",
+        "plain.glb",
+        "--resolution",
+        "128",
+        "--qa-dir",
+        "qa",
+    ]);
+    let a = c.inspect("web.glb", 128, true);
+    let b = c.inspect("plain.glb", 128, false);
+    for key in ["nodes", "meshes", "materials", "accessors"] {
+        assert_eq!(a[key], b[key]);
+    }
+    let attrs = &a["meshes"][0]["primitives"][0]["attributes"];
+    for attr in ["NORMAL", "TANGENT", "TEXCOORD_0"] {
+        assert!(attrs[attr].is_number());
+    }
+    assert_eq!(a["images"].as_array().unwrap().len(), 3);
+    for name in ["basecolor", "normal", "orm"] {
+        let img = image::open(c.0.join(format!("qa/{name}.png")))
+            .unwrap()
+            .into_rgb8();
+        assert!(img.pixels().any(|px| px != img.get_pixel(64, 64)));
+    }
+}
+
+#[test]
+fn legacy_flags_toml_and_repeatable_thread_counts() {
+    let c = Case::new("toml");
+    c.panel(json!([{"name":"panel","mesh":0}]));
+    c.write("materials.toml","res=128\nao_dirs=4\nao_sm_res=64\n[styles.panel.plate]\ndir='builtin:beadblasted_magnesium'\n");
+    let args = [
+        "--in",
+        "panel.glb",
+        "--config",
+        "materials.toml",
+        "--out",
+        "new folder/test.glb",
+        "--no-webp",
+    ];
+    c.ok(&args);
+    c.inspect("new folder/test.glb", 128, false);
+    let before = c.read("new folder/test.glb");
+    let out = c.run(&args, "1");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(before, c.read("new folder/test.glb"));
+}
+
+#[test]
+fn split_layers_keep_transforms_and_extras_and_exclude_displays() {
+    let c = Case::new("layers");
+    c.panel(json!([
+        {"name":"unit","children":[1],"translation":[1,2,3],"extras":{"unit":true}},
+        {"name":"housing","translation":[0,0,1],"children":[2,3,4],"extras":{"layer":true}},
+        {"name":"button","mesh":0,"extras":{"joint":"x"}},
+        {"name":"screen","mesh":0,"translation":[1,0,0]},
+        {"name":"pcb","mesh":0,"extras":{"bluedraft_ecad":true}}
+    ]));
+    c.write(
+        "recipe.json",
+        json!({"group_mode":"layers","layers":["housing"],"ao_dirs":4,"ao_sm_res":64,
+            "split_patterns":["but*"],"exclude_from_atlas":["screen"],"preserve_input_extras":true,
+            "preserve_layer_transforms":true,"node_extras":{"config":123},
+            "atlas_groups":[{"name":"case","res":1024}],"styles":{"screen":{"emissive":[0,1,0]}}
+        })
+        .to_string(),
+    );
+    c.ok(&[
+        "bake",
+        "--in",
+        "panel.glb",
+        "--config",
+        "recipe.json",
+        "--out",
+        "result.glb",
+        "--no-webp",
+        "--res",
+        "96",
+    ]);
+    let j = c.inspect("result.glb", 96, false);
+    let nodes = j["nodes"].as_array().unwrap();
+    let node = |name: &str| nodes.iter().find(|n| n["name"] == name).unwrap();
+    assert_eq!(node("unit")["translation"], json!([1, 2, 3]));
+    assert_eq!(node("unit")["extras"], json!({"unit":true,"config":123}));
+    assert_eq!(node("housing")["translation"], json!([0, 0, 1]));
+    assert_eq!(node("button")["extras"]["joint"], "x");
+    assert_eq!(j["asset"]["extras"]["sculta_unit"], "mm");
+    assert_eq!(j["materials"][1]["name"], "ExcludedPBR_screen");
+    assert_eq!(j["meshes"].as_array().unwrap().len(), 2);
+    assert_eq!(j["accessors"][0]["count"], 4);
+}
+
+#[test]
+fn projected_ink_cuts_the_paint_mask() {
+    let c = Case::new("decal");
+    c.panel(json!([{"name":"panel","mesh":0}]));
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([255, 0, 0, 255]))
+        .save(c.0.join("ink.png"))
+        .unwrap();
+    c.write("recipe.json",json!({"res":128,"ao_dirs":4,"ao_sm_res":64,"team_mask":"baseColorAlpha",
+        "ground_y0":false,"styles":{"plastic":{"team_paint":true,"base_srgb":[0,0,1]}},
+        "decals":[{"name":"ink","map":"ink.png","preset":"silkscreen","at":[0,0,0],"normal":[0,0,1],"up":[0,1,0],"size":[0.05,0.05,0.01]}]
+    }).to_string());
+    c.ok(&[
+        "--in",
+        "panel.glb",
+        "--config",
+        "recipe.json",
+        "--out",
+        "result.glb",
+        "--no-webp",
+        "--qa-dir",
+        "maps",
+    ]);
+    let j = c.inspect("result.glb", 128, false);
+    let stamp = &j["asset"]["extras"]["baked_decals"][0];
+    assert_eq!(stamp["name"], "ink");
+    assert!(stamp["px_per_mm"].as_f64().unwrap() > 0.1);
+    assert_eq!(
+        j["materials"][0]["extras"]["wzPlayerMask"],
+        "baseColorAlpha"
+    );
+    let base = image::open(c.0.join("maps/basecolor.png"))
+        .unwrap()
+        .into_rgba8();
+    assert!(base.pixels().filter(|p| p.0 == [255, 0, 0, 0]).count() > 100);
+    assert!(base.pixels().filter(|p| p[2] > 100 && p[3] > 100).count() > 100);
+}
+
+#[test]
+fn rejects_invalid_inputs_without_overwriting_existing_output() {
+    let c = Case::new("errors");
+    c.panel(json!([{"name":"panel","mesh":0}]));
+    let args = [
+        "--in",
+        "panel.glb",
+        "--config",
+        "recipe.json",
+        "--out",
+        "previous.glb",
+        "--no-webp",
+    ];
+    c.write("previous.glb", b"previous");
+    for cfg in [
+        json!({"res":0}),
+        json!({"res":100000}),
+        json!({"ao_dirs":0}),
+        json!({"ao_sm_res":1}),
+        json!({"atlas_groups":[{"name":"../escape"}]}),
+        json!({"res":64,"styles":{"plastic":{"plate":{"dir":"builtin:unknown"}}}}),
+    ] {
+        c.write("recipe.json", cfg.to_string());
+        let out = c.run(&args, "1");
+        assert!(!out.status.success());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("panicked"));
+    }
+    c.write("recipe.json", "{}");
+    c.write("panel.glb", "not a glb");
+    assert!(!c.run(&args, "1").status.success());
+    assert_eq!(c.read("previous.glb"), b"previous");
+}
+
+#[test]
+fn independent_atlases_and_zones_keep_their_texture_indices() {
+    let c = Case::new("multi");
+    c.panel(json!([
+        {"name":"device","children":[1,2,3]},
+        {"name":"housing","mesh":0},{"name":"trim","mesh":0,"translation":[1,0,0]},
+        {"name":"indicator","mesh":0,"translation":[0,1,0]}
+    ]));
+    c.write("config.json",json!({"res":96,"ao_dirs":8,"ao_sm_res":64,"team_mask":"splitZones",
+        "team_blend":"nativeGrainMerge","styles":{"housing":{"team_paint":true},"indicator":{"emissive":[0,1,0]}},
+        "atlas_groups":[{"name":"shell","patterns":["housing","trim"]},{"name":"lights","patterns":["*"]}]
+    }).to_string());
+    c.ok(&[
+        "bake",
+        "--in",
+        "panel.glb",
+        "--config",
+        "config.json",
+        "--out",
+        "result.glb",
+        "--no-webp",
+    ]);
+    let j = c.inspect("result.glb", 96, false);
+    let prims = j["meshes"][0]["primitives"].as_array().unwrap();
+    assert_eq!(
+        prims
+            .iter()
+            .map(|p| p["material"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        vec![0, 1, 5]
+    );
+    let mats = &j["materials"];
+    assert_eq!(mats[0]["extras"]["wzPlayerBlend"], "nativeGrainMerge");
+    assert!(mats[1].get("extras").is_none());
+    assert_eq!(
+        mats[5]["pbrMetallicRoughness"]["baseColorTexture"]["index"],
+        3
+    );
+    assert_eq!(mats[5]["emissiveTexture"]["index"], 6);
+}
+
+#[test]
+fn quick_start_bakes_the_shipped_dial() {
+    let c = Case::new("quick start");
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let stdout = c.ok(&[
+        "bake",
+        "--in",
+        examples.join("dial.glb").to_str().unwrap(),
+        "--config",
+        examples.join("dial.json").to_str().unwrap(),
+        "--out",
+        "out/dial.glb",
+        "--out-png",
+        "out/dial-png.glb",
+        "--qa-dir",
+        "out/maps",
+    ]);
+    assert!(stdout.contains("[main] scale: ") && !stdout.contains("scale: 0 texels"));
+    let webp = c.inspect("out/dial.glb", 1024, true);
+    let png = c.inspect("out/dial-png.glb", 1024, false);
+    assert_eq!(webp["nodes"], png["nodes"]);
+    assert_eq!(png["images"].as_array().unwrap().len(), 4);
+    let mark = &png["asset"]["extras"]["baked_decals"][0];
+    assert_eq!(mark["part"], "panel");
+    assert!(mark["px_per_mm"].as_f64().unwrap() > 1.);
+    for name in ["dial", "grip", "index"] {
+        assert!(png["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|node| { node["name"] == name && node["mesh"].is_number() }));
+    }
+    for map in ["basecolor", "normal", "orm", "emissive"] {
+        let path = c.0.join(format!("out/maps/{map}.png"));
+        assert_eq!(image::image_dimensions(path).unwrap(), (1024, 1024));
+    }
+}

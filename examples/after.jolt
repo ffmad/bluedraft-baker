@@ -1,0 +1,7 @@
+model = import("../out/dial-png.glb", as="control")
+floor = plane(4.0) | move(0,0,-0.0001) | mat("desk",base=(0.145,0.17,0.215),rough=0.65) | hero(false)
+env("studio_soft", ev=0.75)
+area_light("key", size=(0.15,0.12), power=0.25, feather=0.65, temp=5650) | aim(model, az=-40, el=47, dist=0.19)
+area_light("rim", size=(0.21,0.035), power=0.11, feather=0.5, temp=6900) | aim(model, az=-148, el=34, dist=0.18)
+camera(fov=24, pos=(0.088,-0.16,0.19),target=(0,0,0.005))
+render(engine="pt", res=(840,700), spp=256, denoise="atrous", tone="agx_punchy", strict=true)

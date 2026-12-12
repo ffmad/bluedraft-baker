@@ -1,0 +1,30 @@
+[package]
+name = "bluedraft-baker"
+version = "0.2.0"
+edition = "2021"
+description = "Bake material recipes, ambient occlusion and decals into PBR texture atlases for GLB models"
+repository = "https://github.com/ffmad/bluedraft-baker"
+license-file = "LICENSE"
+keywords = ["gltf", "glb", "pbr", "texture", "baking"]
+readme = "README.md"
+include = ["src/**", "assets/plates/**", "tests/**", "examples/**", "README.md", "BENCHMARKS.md", "docs/**", "LICENSE", "Cargo.toml", "Cargo.lock"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+glam = { version = "0.30", features = ["serde"] }
+gltf = { version = "1.4", default-features = false, features = ["extras", "names", "utils"] }
+glob = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rayon = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = { version = "1", features = ["preserve_order"] }
+webp = { version = "0.3", default-features = false, optional = true }
+
+[features]
+default = ["webp-quality"]
+webp-quality = ["dep:webp"]
+
+[profile.release]
+debug = false
+strip = "symbols"

@@ -1,0 +1,6 @@
+{
+  "preset": "industrial_clean",
+  "res": 1024,
+  "preserve_layer_transforms": true,
+  "preserve_input_extras": true
+}

@@ -1,0 +1,26 @@
+{
+  "preset": "industrial_clean",
+  "root_name": "volume",
+  "res": 1024,
+  "noise_scale": 0.68,
+  "split_patterns": ["dial", "grip", "index"],
+  "styles": {
+    "rubber": { "base_srgb": [0.09, 0.11, 0.15], "roughness": 0.72, "metallic": 0 },
+    "orange": { "base_srgb": [1.0, 0.38, 0.06], "roughness": 0.36, "metallic": 0 },
+    "base": {
+      "base_srgb": [0.06, 0.21, 0.31], "roughness": 0.43, "metallic": 0.42,
+      "plate": { "dir": "builtin:beadblasted_magnesium", "tile_m": 0.045, "albedo_mode": "grain_multiply" }
+    },
+    "panel": { "base_srgb": [0.9, 0.89, 0.83], "metallic": 0.12, "roughness": 0.58 },
+    "grip": {
+      "base_srgb": [0.13, 0.19, 0.24], "roughness": 0.52, "metallic": 0,
+      "plate": { "dir": "builtin:micro_pbt_polymer", "tile_m": 0.028, "albedo_mode": "grain_multiply" }
+    },
+    "dial": { "base_srgb": [0.24, 0.41, 0.52], "metallic": 0.78, "grain": "spun", "grain_amp": 0.075, "texel_weight": 2 },
+    "status": { "base_srgb": [0.0, 0.45, 0.42], "metallic": 0, "emissive": [0.0, 0.92, 0.74] }
+  },
+  "part_styles": { "seal": "rubber", "foot": "rubber", "socket": "rubber", "ring": "orange", "index": "orange" },
+  "decals": [
+    { "name": "scale", "map": "scale.png", "preset": "silkscreen" }
+  ]
+}
