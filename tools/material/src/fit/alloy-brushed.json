@@ -1,0 +1,16 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "alloy-brushed",
+  "math": "portable-v1",
+  "tile_mm": 18,
+  "seed": 3891,
+  "resolution": 512,
+  "base": { "albedo": "#acacae", "roughness": 0.26, "metallic": 1 },
+  "layers": [
+    { "id": "hairlines", "field": { "kind": "noise", "scale_mm": 0.29, "elongation": [22, 1], "octaves": 3, "low": 0.17, "high": 0.86 },
+      "albedo": "#b2b2b4", "roughness": 0.32, "opacity": 0.52, "relief_mm": 0.0018 },
+    { "id": "drag", "field": { "kind": "noise", "scale_mm": 0.87, "elongation": [8, 1], "octaves": 3, "low": 0.11, "high": 0.87 },
+      "albedo": "#a5a5a7", "roughness": 0.21, "opacity": 0.36, "relief_mm": 0.0026 }
+  ]
+}

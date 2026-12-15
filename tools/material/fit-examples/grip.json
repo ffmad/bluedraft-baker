@@ -1,0 +1,24 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/rangefinder-camera/camera_raw.glb",
+  "input_sha256": "eba33f6e050242f6ea2291b324b1ba3e43d4160609ceba1fa8a6db13825ae417",
+  "photo": "../../../../bluedraft-companion/live/rangefinder-camera/refs/ref_front.jpg",
+  "photo_sha256": "3663b2c7638d7b9bdd6ba9070107dfeb7aa7c4151e4a6a781da83eea97af2758",
+  "node": 1,
+  "material": "cam_body_vulcanite",
+  "crop": [
+    850,
+    584,
+    175,
+    310
+  ],
+  "direction": [
+    0,
+    0,
+    1
+  ],
+  "zoom": 1.35,
+  "rounds": 2,
+  "resolution": 512
+}

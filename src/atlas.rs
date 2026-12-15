@@ -116,11 +116,11 @@ impl Rect {
     fn contains(self, b: Rect) -> bool {
         self.p.cmple(b.p + 1e-7).all() && self.end().cmpge(b.end() - 1e-7).all()
     }
-    fn split(self, a: DVec2, b: DVec2, out: &mut Vec<Self>) {
+    fn split(self, a: DVec2, b: DVec2, out: &mut Vec<Self>) -> bool {
         let end = self.end();
         if a.cmpge(end - 1e-9).any() || b.cmple(self.p + 1e-9).any() {
             out.push(self);
-            return;
+            return false;
         }
         for axis in 0..2 {
             if a[axis] > self.p[axis] + 1e-7 {
@@ -135,6 +135,7 @@ impl Rect {
                 out.push(r);
             }
         }
+        true
     }
 }
 fn rects(sizes: &[DVec2], order: &[usize], scale: f64, pad: f64, min: f64) -> Option<Vec<Rect>> {
@@ -143,6 +144,8 @@ fn rects(sizes: &[DVec2], order: &[usize], scale: f64, pad: f64, min: f64) -> Op
         size: DVec2::splat(1. - 2. * pad),
     }];
     let mut done = vec![Rect::default(); sizes.len()];
+    let mut fragments = Vec::new();
+    let mut changed = Vec::new();
     for &id in order {
         let size = (sizes[id] * scale).max(DVec2::splat(min));
         if size.max_element() > 1. - 2. * pad {
@@ -170,20 +173,39 @@ fn rects(sizes: &[DVec2], order: &[usize], scale: f64, pad: f64, min: f64) -> Op
         let p = point?;
         done[id] = Rect { p, size };
         let end = (p + (size + pad)).min(DVec2::splat(1. - pad));
-        let mut fragments = Vec::with_capacity(free.len() + 4);
+        fragments.clear();
+        changed.clear();
         for f in free.drain(..) {
-            f.split(p, end, &mut fragments);
+            let first = fragments.len();
+            if f.split(p, end, &mut fragments) {
+                changed.extend(first..fragments.len());
+            }
         }
+        let mut next = changed.iter().copied().peekable();
         // Keep maximal free rectangles, retaining the first of identical entries.
         for (i, &a) in fragments.iter().enumerate() {
+            // Surviving old rectangles are mutually maximal, and their
+            // relative order didn't change. They need only test fresh splits.
+            let fresh = next.next_if_eq(&i).is_some();
             if a.size.min_element() < min * 0.5 {
                 continue;
             }
-            if !fragments
-                .iter()
-                .enumerate()
-                .any(|(j, &b)| i != j && b.contains(a) && (j < i || !a.contains(b)))
-            {
+            let hides = |j: usize| {
+                let b = fragments[j];
+                i != j && b.contains(a) && (j < i || !a.contains(b))
+            };
+            let omit = if fresh {
+                (0..fragments.len()).any(hides)
+            } else {
+                changed.iter().copied().any(hides)
+            };
+            #[cfg(test)]
+            assert_eq!(
+                omit,
+                (0..fragments.len()).any(hides),
+                "incremental prune diverged from all-pairs"
+            );
+            if !omit {
                 free.push(a);
             }
         }
@@ -218,30 +240,121 @@ fn layout(sizes: &[DVec2]) -> Result<Vec<Rect>> {
     }
     bail!("Too many parts or excessive weights for an atlas. Split the atlas group.")
 }
-pub fn pack(parts: &mut [Part], ids: &[usize]) -> Result<()> {
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Chart {
+    origin: Vec2,
+    offset: Vec2,
+    scale: f32,
+    pub surface: f64,
+    pub pixels: f64,
+}
+impl Chart {
+    pub fn apply(&self, p: &mut Part) {
+        for v in &mut p.mesh.verts {
+            v.uv = self.offset + (v.uv - self.origin) * self.scale;
+        }
+    }
+}
+
+// Predict occupied area, not bounding-box area. Sparse unwraps (rings,
+// slots and repeated thin parts) otherwise lose most of their allocation.
+fn uv_area(m: &Mesh) -> f64 {
+    m.faces
+        .iter()
+        .map(|&f| {
+            let [a, b, c] = f.map(|i| m.verts[i].uv.as_dvec2());
+            (b - a).perp_dot(c - a).abs() * 0.5
+        })
+        .sum()
+}
+
+pub fn plan(parts: &[Part], ids: &[usize], res: usize, balance: bool) -> Result<Vec<Chart>> {
     let mut spans = Vec::new();
     let mut sizes = Vec::new();
     for &id in ids {
         let p = &parts[id];
         let (lo, hi) = p.mesh.uv_bounds();
         let d = (hi.as_dvec2() - lo.as_dvec2()).max(DVec2::splat(1e-5));
-        spans.push((lo, d));
-        let a = (d.x / d.y).clamp(0.12, 8.);
-        let w = p.weight.max(1e-8);
-        sizes.push(DVec2::new((w * a).sqrt(), (w / a).sqrt()));
-    }
-    for ((&id, (lo, d)), rect) in ids.iter().zip(spans).zip(layout(&sizes)?) {
-        let scale = (rect.size / d).min_element() as f32;
-        for v in &mut parts[id].mesh.verts {
-            v.uv = rect.p.as_vec2() + (v.uv - lo) * scale;
+        let area = p.mesh.area();
+        let uv = uv_area(&p.mesh);
+        spans.push((lo, d, area, uv));
+        if balance {
+            ensure!(
+                uv > 0. && area > 0.,
+                "Cannot balance degenerate chart {}",
+                p.name
+            );
+            // Preserve UV aspect and requested relative emphasis. Normalizing
+            // the common factor also handles very large world-space units.
+            sizes.push(d * (p.weight * (area / area.max(1e-5)) / uv).sqrt());
+        } else {
+            let a = (d.x / d.y).clamp(0.12, 8.);
+            let w = p.weight.max(1e-8);
+            sizes.push(DVec2::new((w * a).sqrt(), (w / a).sqrt()));
         }
     }
-    Ok(())
+    let norm = if balance {
+        let n = sizes.iter().map(|s| s.max_element()).fold(0.0, f64::max);
+        ensure!(n.is_finite() && n > 0., "Invalid density weights");
+        for size in &mut sizes {
+            *size /= n;
+        }
+        n
+    } else {
+        1.
+    };
+    let rects = layout(&sizes)?;
+    let fit = |(s, r): (&DVec2, &Rect)| (r.size / *s).min_element();
+    // A minimum packer rectangle should not over-allocate tiny details.
+    let common = sizes
+        .iter()
+        .zip(&rects)
+        .map(fit)
+        .fold(f64::INFINITY, f64::min)
+        / norm;
+    let mut result = Vec::with_capacity(ids.len());
+    for ((&id, (lo, d, surface, uv)), rect) in ids.iter().zip(spans).zip(rects) {
+        let mut scale = (rect.size / d).min_element();
+        if balance {
+            scale =
+                scale.min(common * (parts[id].weight * (surface / surface.max(1e-5)) / uv).sqrt());
+        }
+        let scale = scale as f32;
+        result.push(Chart {
+            origin: lo,
+            offset: rect.p.as_vec2(),
+            scale,
+            surface,
+            pixels: uv * (scale as f64 * res as f64).powi(2),
+        });
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn incremental_pruning_matches_all_pairs_including_ties() {
+        for salt in 0..16usize {
+            let sizes: Vec<_> = (0..128)
+                .map(|i| {
+                    let k = (i * 17 + salt * 7) % 37;
+                    let a = 0.008 + (k % 6) as f64 * 0.012;
+                    DVec2::new(
+                        a,
+                        if salt % 2 == 0 {
+                            a
+                        } else {
+                            0.012 + (k % 9) as f64 * 0.01
+                        },
+                    )
+                })
+                .collect();
+            let order: Vec<_> = (0..sizes.len()).collect();
+            assert!(rects(&sizes, &order, 1., 0.003, 0.001).is_some());
+        }
+    }
     #[test]
     fn weighted_rectangles_are_disjoint() {
         let sizes: Vec<_> = (1..100)

@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+  />
+  <title>Material study · BlueDraft</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #0d1219;
+      color: #f1f4f5;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+      margin: 0 auto;
+      padding: 20px clamp(14px, 3.2vw, 48px) 48px;
+      max-width: 1340px;
+      color-scheme: dark;
+    }
+    header,
+    nav,
+    .title,
+    .switch,
+    .linkrow,
+    .legend {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 0 0 16px;
+      border-bottom: 1px solid #2e3948;
+    }
+    header b {
+      letter-spacing: -0.04em;
+      font-size: 18px;
+    }
+    small,
+    figcaption,
+    th,
+    summary {
+      font:
+        600 11px/1.6 ui-monospace,
+        monospace;
+      letter-spacing: 0.055em;
+      text-transform: uppercase;
+      color: #9dabbb;
+    }
+    .title {
+      margin: 22px 0 18px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(24px, 3vw, 38px);
+      font-weight: 540;
+      letter-spacing: -0.04em;
+    }
+    h2 {
+      font-size: 16px;
+      font-weight: 590;
+    }
+    a {
+      color: #77d6ff;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 4px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.32fr) minmax(320px, 1fr);
+      gap: 24px;
+    }
+    section,
+    aside,
+    figure {
+      min-width: 0;
+      margin: 0;
+    }
+    .compare,
+    .samples figure,
+    .notes,
+    details {
+      border: 1px solid #2a3643;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #141d28;
+    }
+    .switch {
+      gap: 6px;
+      justify-content: start;
+      margin: 0 0 12px;
+    }
+    button {
+      border: 1px solid #344352;
+      background: transparent;
+      color: #b5c4d5;
+      padding: 8px 13px;
+      border-radius: 24px;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: #d0eeff;
+      color: #09273a;
+      border-color: transparent;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .pair {
+      aspect-ratio: 1;
+      position: relative;
+      isolation: isolate;
+      --cut: 40%;
+    }
+    .pair img {
+      position: absolute;
+      inset: 0;
+    }
+    .pair .before {
+      clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+    }
+    .line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--cut);
+      width: 1.5px;
+      background: white;
+      pointer-events: none;
+    }
+    .line:after {
+      content: '↔';
+      background: white;
+      position: absolute;
+      top: 50%;
+      left: 0;
+      transform: translate(-50%, -50%);
+      padding: 5px 8px;
+      border-radius: 2em;
+      color: #182535;
+      font-weight: 700;
+    }
+    .pair input {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      cursor: ew-resize;
+      opacity: 0;
+    }
+    .pair:focus-within {
+      outline: 3px solid #84cefa;
+      outline-offset: -3px;
+    }
+    .legend,
+    figcaption {
+      padding: 9px 14px;
+      color: #c4d2e0;
+      font-size: 12px;
+    }
+    .legend {
+      border-bottom: 1px solid #2a3643;
+    }
+    .samples {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 13px;
+    }
+    .samples img {
+      height: clamp(150px, 18vw, 245px);
+      object-fit: contain;
+      background: #202a34;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+    }
+    th,
+    td {
+      padding: 9px 6px;
+      text-align: right;
+      border-bottom: 1px solid #293545;
+    }
+    th:first-child,
+    td:first-child {
+      text-align: left;
+    }
+    th {
+      white-space: nowrap;
+    }
+    .notes,
+    details {
+      padding: 15px;
+      margin-top: 14px;
+    }
+    .notes p,
+    li,
+    .help {
+      font-size: 13px;
+      color: #adbccd;
+    }
+    .help {
+      margin-top: 9px;
+    }
+    li + li {
+      margin-top: 6px;
+    }
+    .notes ul {
+      padding-left: 20px;
+      margin: 8px 0 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    mark {
+      background: #173936;
+      color: #83f3ce;
+      border-radius: 14px;
+      padding: 5px 12px;
+      font: 600 13px system-ui;
+    }
+    mark.keep {
+      background: #442e12;
+      color: #ffce91;
+    }
+    #caution {
+      color: #ffdaaa;
+      border-left: 3px solid #ffbd73;
+      background: #302419;
+      margin-bottom: 18px;
+      padding: 11px 15px;
+      font-size: 14px;
+    }
+    .linkrow {
+      justify-content: start;
+      margin: 16px 0;
+    }
+    strong {
+      color: #9fddfd;
+    }
+    code {
+      font-size: 12px;
+    }
+    td:first-child {
+      overflow-wrap: anywhere;
+    }
+    h1 {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 780px) {
+      main {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      nav {
+        gap: 10px;
+        font-size: 13px;
+      }
+      .samples img {
+        height: 170px;
+      }
+      .title {
+        margin: 14px 0;
+      }
+      th,
+      td {
+        font-size: 12px;
+        padding: 8px 4px;
+      }
+      .line:after {
+        font-size: 13px;
+      }
+    }
+  </style>
+  <header>
+    <b>BlueDraft <span style="color: #79c7ed">/</span> Material Lab</b>
+    <nav>
+      <a href="proposal.bdmaterial">Editable study</a><a href="proposal/model.glb">GLB</a
+      ><a href="report.json">Evidence</a>
+    </nav>
+  </header>
+  <div class="title">
+    <div>
+      <small id="eyebrow"></small>
+      <h1 id="heading"></h1>
+    </div>
+    <mark id="decision"></mark>
+  </div>
+  <p id="caution" hidden></p>
+  <main>
+    <section>
+      <div class="switch">
+        <button type="button" id="primary" aria-pressed="true">Warm key · fit</button
+        ><button type="button" id="changed" aria-pressed="false">Cool rim · review</button>
+      </div>
+      <div class="compare">
+        <div class="legend"><span id="comparison">Original</span><span>Candidate</span></div>
+        <div class="pair" id="pair">
+          <img id="after" alt="Candidate on selected part" src="after-primary.png" />
+          <img class="before" id="before" alt="Original scene" src="before-primary.png" />
+          <div class="line"></div>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value="40"
+            aria-label="Original image width in percent"
+            id="split"
+          />
+        </div>
+      </div>
+      <p class="help">
+        Drag the divider to compare. The camera stays fixed. The cool light was excluded from fitting.
+      </p>
+      <label><input id="neutral" type="checkbox" /> Compare candidate with matte geometry</label>
+      <p id="attribution" class="help"></p>
+      <div class="linkrow">
+        <a href="proposal/plate-01/recipe.json">Recipe</a><a href="proposal/setup.json">Bindings</a
+        ><a href="visible.png">Visible surface</a>
+      </div>
+      <details id="alt">
+        <summary id="runner"></summary>
+        <p class="help">Second choice under the same two lights. Its score covers the fitted blocks only.</p>
+        <div class="samples" style="margin-top: 12px">
+          <figure>
+            <img src="alternative-primary.png" alt="Alternative under warm key" />
+            <figcaption>Warm key</figcaption>
+          </figure>
+          <figure>
+            <img src="alternative-changed.png" alt="Alternative under cool rim" />
+            <figcaption>Cool rim</figcaption>
+          </figure>
+        </div>
+        <a href="alternative-setup.json">Alternative bindings</a>
+      </details>
+    </section>
+    <aside>
+      <div class="samples">
+        <figure>
+          <img src="crop.png" alt="Photograph crop" />
+          <figcaption>Reference</figcaption>
+        </figure>
+        <figure>
+          <img src="sample.png" alt="Surface sample" />
+          <figcaption>Selected pixels</figcaption>
+        </figure>
+      </div>
+      <h2>Appearance error</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Region</th>
+            <th>Original</th>
+            <th id="bestLabel">Candidate</th>
+          </tr>
+        </thead>
+        <tbody id="metrics"></tbody>
+      </table>
+      <p class="help">
+        Lower is closer. Both samples come from the same photo. The held-out blocks never guide the search.
+      </p>
+      <div class="notes">
+        <h2>Surface pattern</h2>
+        <p id="observed" class="help"></p>
+        <p id="pattern" class="help"></p>
+      </div>
+      <div class="notes">
+        <h2 id="pick"></h2>
+        <p id="params"></p>
+        <ul id="notes"></ul>
+      </div>
+      <div class="notes">
+        <h2>Preservation</h2>
+        <p id="checks"></p>
+      </div>
+    </aside>
+  </main>
+  <details>
+    <summary>Candidate history</summary>
+    <p class="help" id="method"></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Trial</th>
+          <th>Family</th>
+          <th>Roughness</th>
+          <th>Error</th>
+          <th>Rank cost</th>
+        </tr>
+      </thead>
+      <tbody id="trials"></tbody>
+    </table>
+  </details>
+  <script type="application/json" id="data">
+    __REPORT__
+  </script>
+  <script>
+    const el = (id) => document.getElementById(id),
+      v = JSON.parse(el('data').textContent),
+      fmt = (n) => n.toFixed(2);
+    const text = (id, t) => {
+      el(id).textContent = t;
+    };
+    function row(id, values) {
+      const tr = el(id).insertRow();
+      for (const s of values) tr.insertCell().textContent = s;
+    }
+    function updateControl() {
+      const neutral = el('neutral').checked;
+      const rig = el('changed').getAttribute('aria-pressed') === 'true' ? 'changed' : 'primary';
+      const label = neutral ? 'Matte geometry' : 'Original';
+      text('comparison', label);
+      el('before').alt = label;
+      el('before').src = (neutral ? 'neutral-' : 'before-') + rig + '.png';
+      el('split').setAttribute('aria-label', label + ' width in percent');
+    }
+    el('neutral').onchange = updateControl;
+    text(
+      'attribution',
+      {
+        additional_detail:
+          'The candidate adds visible detail under both lights. Check the pattern against the reference.',
+        no_resolved_reference: 'The reference has no clearly resolved pattern to test.',
+        geometry_confounded: 'Shape alone could explain the visible detail.',
+        insufficient_control_support: 'Too few interior pixels for a reliable comparison.',
+        inconsistent_finish_evidence: 'The added detail varies across lights or regions.',
+      }[v.geometry_check.status],
+    );
+    for (const light of ['primary', 'changed'])
+      el(light).onclick = () => {
+        showPattern(light);
+        el('after').src = 'after-' + light + '.png';
+        for (const id of ['primary', 'changed']) el(id).setAttribute('aria-pressed', String(id === light));
+        updateControl();
+      };
+    el('split').oninput = () => el('pair').style.setProperty('--cut', el('split').value + '%');
+    text(
+      'eyebrow',
+      'Node ' + v.target.node + '  /  ' + v.gpu.backend + '  /  ' + v.trials.length + ' probes',
+    );
+    text('heading', v.target.source);
+    const keep = v.decision === 'keep_source';
+    text('bestLabel', v.family);
+    text('decision', keep ? 'Keep original' : 'Review candidate');
+    el('decision').classList.toggle('keep', keep);
+    for (const [s, label] of [
+      ['train', 'Fitted blocks'],
+      ['holdout', 'Held-out blocks'],
+    ]) {
+      const t = v.primary[s];
+      row('metrics', [label, fmt(t.before.total), fmt(t.after.total)]);
+    }
+    const g = v.structure;
+    const evidence = v.reference_check;
+    const describe = (a) =>
+      new Intl.ListFormat('en', { type: 'conjunction' }).format(
+        a.map(
+          (f) =>
+            ({
+              fine_detail: 'fine detail',
+              directional_contours: 'directional contours',
+              regular_spacing: 'a repeating pattern',
+              connected_ridges: 'connected ridges',
+            })[f],
+        ),
+      );
+    const observed = evidence.observed.length
+      ? 'Both regions of the photo show ' + describe(evidence.observed) + '.'
+      : 'The check found no reliable pattern across both regions of the photo.';
+    const absent = evidence.source_missing.length
+      ? ' The original lacks ' + describe(evidence.source_missing) + '.'
+      : '';
+    text('observed', observed + absent);
+    if (g.keep_source || evidence.keep_source || v.geometry_veto) {
+      el('caution').hidden = false;
+      const why = [];
+      if (v.geometry_veto) why.push(el('attribution').textContent);
+      if (!g.enough_pairs)
+        why.push('The selected area is too fragmented or small for a reliable comparison.');
+      if (g.lost_structure) why.push('Larger surface features disappear.');
+      if (g.added_repeat) why.push('A stronger repeating pattern appears.');
+      if (evidence.status === 'missing_features')
+        why.push('The candidate lacks ' + describe(evidence.candidate_missing) + ' under both lights.');
+      if (evidence.status === 'insufficient_evidence') {
+        const reasons = {
+          insufficient_visible_area_or_exposure: 'Use a larger, well-exposed patch.',
+          insufficient_render_support: 'Check the visible surface under both lights.',
+          highlights_dominate: 'Try another angle away from bright reflections.',
+          render_highlights_dominate: 'Reflections obscure the proposed finish.',
+          possible_defocus: 'Try a sharper view.',
+          unresolved_detail: 'Try a closer, sharper view.',
+          localized_highlights_or_low_support: 'Select a patch with less glare and more visible surface.',
+          inconsistent_render_support: 'The candidate shows inconsistent detail across samples or lights.',
+        };
+        why.push(
+          'Pattern evidence is inconclusive.',
+          ...evidence.uncertainty.map((k) => reasons[k] || 'Check the selected region.'),
+        );
+      }
+      text('caution', 'Keep the original. ' + why.join(' '));
+    }
+    const showPattern = (light) => {
+      if (!g.enough_pairs) return text('pattern', 'Not enough connected pixels to compare scales.');
+      const avg = (p) => fmt((p[0].rise + p[1].rise) * 0.5);
+      const [a, b] = g[light];
+      text(
+        'pattern',
+        'Broad contrast above fine grain, in luma levels. Photo ' +
+          avg(g.photo) +
+          ' · original ' +
+          avg(a) +
+          ' · candidate ' +
+          avg(b) +
+          '. Both sample groups and both lights inform the decision.',
+      );
+    };
+    showPattern('primary');
+    const t = v.trials[v.selected_trial];
+    text(
+      'runner',
+      'Alternative  /  ' + v.finalists[1].family + '  ·  ' + fmt(v.finalists[1].objective) + ' rank cost',
+    );
+    text('pick', v.family + '  ·  ' + v.resolution + ' px');
+    text(
+      'params',
+      (v.target.locked ? 'Original color' : t.base_rgb) +
+        '  /  roughness ' +
+        fmt(t.roughness) +
+        '  /  normal ' +
+        fmt(t.normal_scale),
+    );
+    for (const note of v.uncertainty.notes) {
+      const li = document.createElement('li');
+      li.textContent = note;
+      el('notes').appendChild(li);
+    }
+    text(
+      'checks',
+      v.audit.other_nodes_unchanged +
+        ' other nodes and ' +
+        v.audit.clips_unchanged +
+        ' animation clips preserved. ' +
+        (v.primary.outside_pixels_over_one + v.changed.outside_pixels_over_one) +
+        ' off-target pixels changed by more than one level across both lights. ' +
+        v.target.reason[0].toUpperCase() +
+        v.target.reason.slice(1) +
+        '.',
+    );
+    text(
+      'method',
+      'Rank cost includes a penalty for large departures from the original roughness when present. The two finalists were rendered again at delivery resolution.',
+    );
+    for (const f of v.finalists)
+      row('trials', [
+        'Final',
+        f.family,
+        fmt(v.trials[f.trial].roughness),
+        fmt(f.score.total),
+        fmt(f.objective),
+      ]);
+    for (const t of v.trials)
+      row('trials', [t.id, t.family, fmt(t.roughness), fmt(t.score.total), fmt(t.objective)]);
+  </script>
+</html>

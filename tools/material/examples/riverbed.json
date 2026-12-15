@@ -1,0 +1,345 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "riverbed",
+  "tile_mm": 384,
+  "seed": 47398,
+  "resolution": 1024,
+  "base": {
+    "albedo": "#342f29",
+    "roughness": 0.94
+  },
+  "imprints": {
+    "shingle": {
+      "shape": {
+        "kind": "pebble",
+        "roundness": 0.24
+      },
+      "spacing_mm": 26,
+      "length_mm": 37,
+      "aspect": 0.84,
+      "density": 0.96,
+      "variation": 0.66,
+      "separate": true
+    },
+    "chips": {
+      "shape": {
+        "kind": "pebble",
+        "roundness": 0.24
+      },
+      "spacing_mm": 8.9,
+      "length_mm": 13.72,
+      "aspect": 0.81,
+      "density": 0.94,
+      "variation": 0.67,
+      "separate": true
+    }
+  },
+  "layers": [
+    {
+      "id": "reserve",
+      "field": {
+        "kind": "imprint",
+        "set": "shingle",
+        "channel": "interior"
+      }
+    },
+    {
+      "id": "grain",
+      "field": {
+        "kind": "imprint",
+        "set": "chips",
+        "channel": "interior"
+      }
+    },
+    {
+      "id": "sediment",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 44,
+        "low": 0.2,
+        "high": 0.91,
+        "warp": 0.09,
+        "octaves": 4
+      },
+      "albedo": "#745547",
+      "roughness": 0.76,
+      "relief_mm": 2.4,
+      "opacity": 0.69
+    },
+    {
+      "id": "silt",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 4,
+        "low": 0.18,
+        "high": 0.78,
+        "warp": 0.09,
+        "octaves": 4
+      },
+      "albedo": "#252528",
+      "roughness": 0.82,
+      "relief_mm": 0.57,
+      "opacity": 0.67,
+      "cutouts": [
+        "reserve",
+        "grain"
+      ]
+    },
+    {
+      "id": "sand",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 1.1,
+        "low": 0.34,
+        "high": 0.84,
+        "warp": 0.01,
+        "octaves": 3
+      },
+      "albedo": "#9e8566",
+      "roughness": 0.82,
+      "relief_mm": 0.49,
+      "opacity": 0.7,
+      "cutouts": [
+        "reserve",
+        "grain"
+      ]
+    },
+    {
+      "id": "fine-sand",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 1.11,
+        "diameter_mm": 0.67,
+        "aspect": 0.62
+      },
+      "albedo": "#e4d6b2",
+      "roughness": 0.79,
+      "relief_mm": 0.25,
+      "opacity": 0.26,
+      "cutouts": [
+        "reserve",
+        "grain"
+      ]
+    },
+    {
+      "id": "fine-shade",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 1.8,
+        "diameter_mm": 1.17,
+        "aspect": 0.62
+      },
+      "albedo": "#252127",
+      "roughness": 0.95,
+      "relief_mm": -0.57,
+      "opacity": 0.48,
+      "cutouts": [
+        "reserve",
+        "grain"
+      ]
+    },
+    {
+      "id": "chip",
+      "field": {
+        "kind": "imprint",
+        "set": "chips",
+        "channel": "coverage"
+      },
+      "albedo": "#2a2c33",
+      "roughness": 0.62,
+      "cutouts": [
+        "reserve"
+      ],
+      "relief_mm": 0.16
+    },
+    {
+      "id": "quartz",
+      "field": {
+        "kind": "imprint",
+        "set": "chips",
+        "channel": "tone"
+      },
+      "albedo": "#8e7160",
+      "roughness": 0.46,
+      "cutouts": [
+        "reserve"
+      ],
+      "opacity": 0.68
+    },
+    {
+      "id": "gravel",
+      "field": {
+        "kind": "imprint",
+        "set": "chips",
+        "channel": "profile"
+      },
+      "relief_mm": 2.36,
+      "cutouts": [
+        "reserve"
+      ]
+    },
+    {
+      "id": "chipped",
+      "field": {
+        "kind": "imprint",
+        "set": "chips",
+        "channel": "rim"
+      },
+      "albedo": "#574a3f",
+      "roughness": 0.67,
+      "opacity": 0.64,
+      "cutouts": [
+        "reserve"
+      ]
+    },
+    {
+      "id": "shingle",
+      "field": {
+        "kind": "imprint",
+        "set": "shingle",
+        "channel": "coverage"
+      },
+      "albedo": "#38393a",
+      "roughness": 0.43,
+      "relief_mm": 0.28
+    },
+    {
+      "id": "sandstone",
+      "field": {
+        "kind": "imprint",
+        "set": "shingle",
+        "channel": "tone"
+      },
+      "albedo": "#bc9273",
+      "roughness": 0.61,
+      "opacity": 0.94
+    },
+    {
+      "id": "clasts",
+      "field": {
+        "kind": "imprint",
+        "set": "shingle",
+        "channel": "profile"
+      },
+      "relief_mm": 8.5
+    },
+    {
+      "id": "slate",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 31,
+        "low": 0.36,
+        "high": 0.66,
+        "warp": 0.09,
+        "octaves": 4
+      },
+      "albedo": "#2d394a",
+      "roughness": 0.41,
+      "relief_mm": 0.45,
+      "opacity": 0.8,
+      "mask": "shingle"
+    },
+    {
+      "id": "faces",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 12,
+        "low": 0.16,
+        "high": 0.9,
+        "warp": 0.09,
+        "octaves": 4
+      },
+      "albedo": "#d2cdc0",
+      "roughness": 0.57,
+      "relief_mm": 0.53,
+      "opacity": 0.124,
+      "mask": "shingle"
+    },
+    {
+      "id": "shade",
+      "field": {
+        "kind": "imprint",
+        "set": "shingle",
+        "channel": "rim"
+      },
+      "albedo": "#29282c",
+      "roughness": 0.65,
+      "opacity": 0.36
+    },
+    {
+      "id": "seams",
+      "field": {
+        "kind": "imprint",
+        "set": "shingle",
+        "channel": "vein"
+      },
+      "albedo": "#ddd0ae",
+      "roughness": 0.48,
+      "relief_mm": 0.19,
+      "opacity": 0.84
+    },
+    {
+      "id": "quartz-speck",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 1.39,
+        "diameter_mm": 0.43,
+        "aspect": 0.62
+      },
+      "albedo": "#c0b1a5",
+      "roughness": 0.6,
+      "relief_mm": 0.16,
+      "opacity": 0.29,
+      "mask": "shingle"
+    },
+    {
+      "id": "stone-grain",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 0.93,
+        "low": 0.26,
+        "high": 0.85,
+        "warp": 0.04,
+        "octaves": 2
+      },
+      "albedo": "#313135",
+      "roughness": 0.64,
+      "relief_mm": 0.17,
+      "opacity": 0.48,
+      "mask": "shingle"
+    },
+    {
+      "id": "wet-edge",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 112,
+        "low": 0.38,
+        "high": 0.58,
+        "warp": 0.09,
+        "octaves": 4
+      },
+      "albedo": "#151319",
+      "roughness": 0.34,
+      "opacity": 0.63
+    },
+    {
+      "id": "mud",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 57,
+        "low": 0.34,
+        "high": 0.8,
+        "warp": 0.06,
+        "octaves": 3
+      },
+      "albedo": "#181823",
+      "roughness": 0.29,
+      "opacity": 0.72,
+      "cutouts": [
+        "reserve",
+        "grain"
+      ]
+    }
+  ]
+}

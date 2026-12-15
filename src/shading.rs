@@ -9,7 +9,7 @@ use glam::{Vec2, Vec3};
 use rayon::prelude::*;
 use serde_json::{json, Value as V};
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Style {
     pub color: Vec3,
     pub has_base_override: bool,
@@ -48,7 +48,7 @@ pub struct Style {
     center: Option<Vec3>,
     axis: String,
     range: Option<Vec2>,
-    plate: V,
+    pub(crate) plate: V,
 }
 impl Style {
     pub fn is_standalone(&self) -> bool {
@@ -151,7 +151,10 @@ impl Style {
         }
         let emissive_strength = opt_f32("emissive_strength");
         if let Some(v) = emissive_strength {
-            ensure!(v.is_finite() && v >= 0.0, "Invalid emissive_strength on {name}");
+            ensure!(
+                v.is_finite() && v >= 0.0,
+                "Invalid emissive_strength on {name}"
+            );
         }
         let has_base_override = s["base_srgb"].vec3().is_some();
         Ok(Self {
@@ -217,13 +220,16 @@ impl Style {
         })
     }
 }
-fn hash(x: u32) -> f32 {
-    let n = (x ^ (x >> 13)).wrapping_mul(1274126177);
-    ((n ^ (n >> 16)) & 0xffffff) as f32 * (1. / 16777215.)
+#[inline(always)]
+fn hash4(x: glam::UVec4) -> glam::Vec4 {
+    let n = (x ^ (x >> 13u32)).wrapping_mul(glam::UVec4::splat(1274126177));
+    ((n ^ (n >> 16u32)) & glam::UVec4::splat(0xffffff)).as_vec4() * (1. / 16777215.)
 }
+#[inline(always)]
 fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
+#[inline(always)]
 fn noise(p: Vec3) -> f32 {
     let f = p.floor();
     let g = p - f;
@@ -235,9 +241,18 @@ fn noise(p: Vec3) -> f32 {
         .wrapping_mul(X)
         .wrapping_add((f.y as i64 as u32).wrapping_mul(Y))
         .wrapping_add((f.z as i64 as u32).wrapping_mul(Z));
-    let line = |x: u32| mix(hash(x), hash(x.wrapping_add(X)), t.x);
-    let plane = |x: u32| mix(line(x), line(x.wrapping_add(Y)), t.y);
-    mix(plane(seed), plane(seed.wrapping_add(Z)), t.z)
+    let s0 = glam::UVec4::new(
+        seed,
+        seed.wrapping_add(Y),
+        seed.wrapping_add(Z),
+        seed.wrapping_add(Y).wrapping_add(Z),
+    );
+    let h0 = hash4(s0);
+    let h1 = hash4(s0.wrapping_add(glam::UVec4::splat(X)));
+    let lx = h0 + (h1 - h0) * t.x;
+    let p0 = mix(lx.x, lx.y, t.y);
+    let p1 = mix(lx.z, lx.w, t.y);
+    mix(p0, p1, t.z)
 }
 pub struct Color {
     pub base: Vec3,
@@ -286,7 +301,8 @@ impl Surface<'_> {
         let mut mask = if s.team { 1.0f32 } else { 0. };
         let mut slope = Vec2::ZERO;
         if let Some(plate) = &self.plate {
-            if let Some(mut color) = plate.base(h) {
+            let (albedo, plate_slope) = plate.sample_all(h, &mut rough);
+            if let Some(mut color) = albedo {
                 if s.team {
                     color = Vec3::splat(team_value(luminance(color), self.mean));
                 }
@@ -297,7 +313,7 @@ impl Surface<'_> {
                     base.lerp(color, plate.blend)
                 });
             }
-            slope += plate.slopes(h, &mut rough);
+            slope += plate_slope;
         }
         if s.wear > 0. {
             let scratch = if med > 0.58 {
@@ -426,62 +442,130 @@ pub fn shade(
         };
     }
     // Aggregate over a complete material, even when split across several meshes.
-    // Use a fixed traversal and double precision here for thread-count independence.
-    let mut stats = vec![
-        (
-            0usize,
-            glam::DVec3::ZERO,
-            f32::INFINITY,
-            f32::NEG_INFINITY,
-            0f64
-        );
-        groups.len()
-    ];
-    for h in &samples.hits {
-        let k = index[h.part];
-        let s = &groups[k];
-        let acc = &mut stats[k];
-        acc.0 += 1;
-        acc.1 += h.p.as_dvec3();
-        acc.2 = acc.2.min(h.p.y);
-        acc.3 = acc.3.max(h.p.y);
-        if let Some(p) = &s.plate {
-            if s.style.team || p.grain {
-                acc.4 += p.base(h).map(luminance).unwrap_or(0.) as f64;
+    // Skip the pre-pass entirely when no material group needs a computed center,
+    // Fresnel height range, or plate luminance mean.
+    let need_stats = groups.iter().any(|g| {
+        (g.style.grain == "spun" && g.style.center.is_none())
+            || (g.style.grain == "fresn" && g.style.range.is_none())
+            || g.plate
+                .as_ref()
+                .is_some_and(|p| g.style.team || p.grain)
+    });
+    const STATS_CHUNK: usize = 16384;
+    let total_samples = samples.len();
+    let n_chunks = total_samples.div_ceil(STATS_CHUNK);
+    if need_stats {
+        let chunk_stats: Vec<Vec<(usize, glam::DVec3, f32, f32, f64)>> = (0..n_chunks)
+            .into_par_iter()
+            .map(|ci| {
+                let start = ci * STATS_CHUNK;
+                let end = (start + STATS_CHUNK).min(total_samples);
+                let mut local = vec![
+                    (
+                        0usize,
+                        glam::DVec3::ZERO,
+                        f32::INFINITY,
+                        f32::NEG_INFINITY,
+                        0f64,
+                    );
+                    groups.len()
+                ];
+                for i in start..end {
+                    let h = samples.hot[i];
+                    let k = index[samples.cold[i].part];
+                    let s = &groups[k];
+                    let acc = &mut local[k];
+                    acc.0 += 1;
+                    acc.1 += h.p.as_dvec3();
+                    acc.2 = acc.2.min(h.p.y);
+                    acc.3 = acc.3.max(h.p.y);
+                    if let Some(p) = &s.plate {
+                        if s.style.team || p.grain {
+                            acc.4 += p.base_pn(h.p, h.n).map(luminance).unwrap_or(0.) as f64;
+                        }
+                    }
+                }
+                local
+            })
+            .collect();
+        let mut stats = vec![
+            (
+                0usize,
+                glam::DVec3::ZERO,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                0f64
+            );
+            groups.len()
+        ];
+        for local in chunk_stats {
+            for (acc, loc) in stats.iter_mut().zip(local) {
+                acc.0 += loc.0;
+                acc.1 += loc.1;
+                acc.2 = acc.2.min(loc.2);
+                acc.3 = acc.3.max(loc.3);
+                acc.4 += loc.4;
             }
         }
-    }
-    let mut team_grain = false;
-    for (s, &(count, sum, lo, hi, lum)) in groups.iter_mut().zip(&stats) {
-        s.center = s
-            .style
-            .center
-            .unwrap_or((sum / count.max(1) as f64).as_vec3());
-        s.range = s.style.range.unwrap_or(Vec2::new(lo, hi));
-        s.mean = (lum / count.max(1) as f64) as f32;
-        s.grain_mean = s.mean;
-        team_grain |= s.style.team && s.plate.as_ref().is_some_and(|p| p.grain);
-    }
-    if team_grain {
-        let mut sums = vec![0f64; groups.len()];
-        for h in &samples.hits {
-            let i = index[h.part];
-            let s = &groups[i];
-            if s.style.team {
-                if let Some(c) = s.plate.as_ref().filter(|p| p.grain).and_then(|p| p.base(h)) {
-                    sums[i] += team_value(luminance(c), s.mean) as f64;
+        let mut team_grain = false;
+        for (s, &(count, sum, lo, hi, lum)) in groups.iter_mut().zip(&stats) {
+            s.center = s
+                .style
+                .center
+                .unwrap_or((sum / count.max(1) as f64).as_vec3());
+            s.range = s.style.range.unwrap_or(Vec2::new(lo, hi));
+            s.mean = (lum / count.max(1) as f64) as f32;
+            s.grain_mean = s.mean;
+            team_grain |= s.style.team && s.plate.as_ref().is_some_and(|p| p.grain);
+        }
+        if team_grain {
+            let chunk_sums: Vec<Vec<f64>> = (0..n_chunks)
+                .into_par_iter()
+                .map(|ci| {
+                    let start = ci * STATS_CHUNK;
+                    let end = (start + STATS_CHUNK).min(total_samples);
+                    let mut local = vec![0f64; groups.len()];
+                    for i in start..end {
+                        let gi = index[samples.cold[i].part];
+                        let s = &groups[gi];
+                        if s.style.team {
+                            let h = samples.hot[i];
+                            if let Some(c) = s
+                                .plate
+                                .as_ref()
+                                .filter(|p| p.grain)
+                                .and_then(|p| p.base_pn(h.p, h.n))
+                            {
+                                local[gi] += team_value(luminance(c), s.mean) as f64;
+                            }
+                        }
+                    }
+                    local
+                })
+                .collect();
+            let mut sums = vec![0f64; groups.len()];
+            for local in chunk_sums {
+                for (dst, v) in sums.iter_mut().zip(local) {
+                    *dst += v;
+                }
+            }
+            for (i, s) in groups.iter_mut().enumerate() {
+                if s.style.team {
+                    s.grain_mean = (sums[i] / stats[i].0.max(1) as f64) as f32;
                 }
             }
         }
-        for (i, s) in groups.iter_mut().enumerate() {
-            if s.style.team {
-                s.grain_mean = (sums[i] / stats[i].0.max(1) as f64) as f32;
-            }
+    } else {
+        for s in &mut groups {
+            s.center = s.style.center.unwrap_or(Vec3::ZERO);
+            s.range = s.style.range.unwrap_or(Vec2::ZERO);
         }
     }
-    Ok(samples
-        .hits
-        .par_iter()
-        .map(|h| groups[index[h.part]].paint(h, &look))
+    Ok((0..samples.len())
+        .into_par_iter()
+        .map(|i| {
+            let h = samples.hit(i);
+            groups[index[h.part]].paint(&h, &look)
+        })
         .collect())
 }

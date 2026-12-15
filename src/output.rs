@@ -97,64 +97,141 @@ impl Map {
 // Exact bounded Euclidean dilation. Pick the closest covered pixel vertically
 // in each column, then search just the 33 columns inside the bleed radius.
 // Ties prefer smaller x, then y. Emission gets a narrower six-pixel gutter.
-fn nearest(map: &[u32], n: usize) -> Vec<(u32, bool)> {
-    let mut vertical = vec![i8::MAX; map.len()];
-    for i in 0..map.len() {
-        if map[i] != EMPTY {
-            vertical[i] = 0
-        } else if i >= n && vertical[i - n] < 16 {
-            vertical[i] = vertical[i - n] + 1;
-        }
-    }
-    for i in (0..map.len() - n).rev() {
-        let next = vertical[i + n];
-        if next <= 0 && next > -16 && 1 - next < vertical[i] {
-            vertical[i] = next - 1;
-        }
-    }
-    (0..map.len())
-        .into_par_iter()
-        .map(|i| {
-            if map[i] != EMPTY {
-                return (map[i], true);
-            }
-            let x = i % n;
-            let (mut d, mut best) = (257i32, EMPTY);
-            for j in i - x + x.saturating_sub(16)..=i - x + (x + 16).min(n - 1) {
-                let y = vertical[j] as i32;
-                let dx = j as i32 - i as i32;
-                let sq = dx * dx + y * y;
-                if sq < d {
-                    d = sq;
-                    best = map[(j as i64 - y as i64 * n as i64) as usize];
+//
+// Packed representation: `EMPTY` (u32::MAX) for uncovered pixels, otherwise
+// `texel_id | (CLOSE_BIT if d <= 36 else 0)` — halves memory traffic vs `(u32, bool)`.
+const CLOSE_BIT: u32 = 1 << 31;
+
+fn nearest_packed(map: &[u32], n: usize) -> Vec<u32> {
+    // Band-major layout (`BAND = 64` columns per band): each band is `n * 64` bytes (256 KB
+    // at 4K), so both the vertical scan (reading contiguous 64-pixel rows of `map`) and the
+    // horizontal 33-pixel search (reading contiguous slices of `vertical`) stay strictly L1/L2
+    // cache-local with zero strided cache misses.
+    const BAND: usize = 64;
+    let n_bands = n.div_ceil(BAND);
+    let mut vertical = vec![i8::MAX; n_bands * n * BAND];
+    vertical
+        .par_chunks_mut(n * BAND)
+        .enumerate()
+        .for_each(|(b, band)| {
+            let x0 = b * BAND;
+            let w = (n - x0).min(BAND);
+            let mut prev = [i8::MAX; BAND];
+            for y in 0..n {
+                let m_row = &map[y * n + x0..y * n + x0 + w];
+                let v_row = &mut band[y * BAND..y * BAND + w];
+                for lx in 0..w {
+                    let v = if m_row[lx] != EMPTY {
+                        0
+                    } else if prev[lx] < 16 {
+                        prev[lx] + 1
+                    } else {
+                        i8::MAX
+                    };
+                    v_row[lx] = v;
+                    prev[lx] = v;
                 }
             }
-            (best, d <= 36)
+            let mut next = [i8::MAX; BAND];
+            for y in (0..n).rev() {
+                let v_row = &mut band[y * BAND..y * BAND + w];
+                for lx in 0..w {
+                    let nx = next[lx];
+                    let mut cur = v_row[lx];
+                    if nx <= 0 && nx > -16 && 1 - nx < cur {
+                        cur = nx - 1;
+                        v_row[lx] = cur;
+                    }
+                    next[lx] = cur;
+                }
+            }
+        });
+    let mut out = vec![EMPTY; n * n];
+    out.par_chunks_mut(n)
+        .enumerate()
+        .for_each(|(y, row_out)| {
+            let row_base = y * n;
+            let row_map = &map[row_base..row_base + n];
+            for x in 0..n {
+                let m = row_map[x];
+                if m != EMPTY {
+                    row_out[x] = m | CLOSE_BIT;
+                    continue;
+                }
+                let x0 = x.saturating_sub(16);
+                let x1 = (x + 16).min(n - 1);
+                let (mut d, mut best_x, mut best_dy) = (257i32, 0usize, 0i32);
+                let xi = x as i32;
+                let b0 = x0 / BAND;
+                let b1 = x1 / BAND;
+                for b in b0..=b1 {
+                    let bx = b * BAND;
+                    let lo = x0.max(bx);
+                    let hi = x1.min(bx + BAND - 1);
+                    let v_slice = &vertical[(b * n + y) * BAND..];
+                    for jx in lo..=hi {
+                        let dy = v_slice[jx - bx] as i32;
+                        if dy == i8::MAX as i32 {
+                            continue;
+                        }
+                        let dx = jx as i32 - xi;
+                        let sq = dx * dx + dy * dy;
+                        if sq < d {
+                            d = sq;
+                            best_x = jx;
+                            best_dy = dy;
+                        }
+                    }
+                }
+                if d < 257 {
+                    let best = map[((y as i64 - best_dy as i64) as usize) * n + best_x];
+                    row_out[x] = if d <= 36 { best | CLOSE_BIT } else { best };
+                }
+            }
+        });
+    out
+}
+
+#[cfg(test)]
+fn nearest(map: &[u32], n: usize) -> Vec<(u32, bool)> {
+    nearest_packed(map, n)
+        .into_iter()
+        .map(|raw| {
+            if raw == EMPTY {
+                (EMPTY, false)
+            } else {
+                (raw & !CLOSE_BIT, raw & CLOSE_BIT != 0)
+            }
         })
         .collect()
 }
+
 fn byte(v: f32) -> u8 {
     (v * 255.).round_ties_even() as u8
 }
 pub fn maps(samples: Samples, colors: Vec<Color>, alpha: bool) -> Result<Vec<Map>> {
     let Samples {
-        hits,
+        hot,
+        cold: _,
         map,
         width: n,
     } = samples;
-    let has_emission = colors.iter().any(|c| c.emission.max_element() > 0.);
-    let mut texels = Vec::with_capacity(hits.len());
-    for (h, c) in hits.into_iter().zip(colors) {
-        texels.push((
-            (c.base.extend(c.mask)).to_array().map(byte),
-            (c.normal * 0.5 + Vec3::splat(0.5)).to_array().map(byte),
-            [byte(h.ao), byte(c.rough), byte(c.metal)],
-            c.emission
-                .to_array()
-                .map(|s| if s < 0.02 { 0 } else { byte(s) }),
-        ));
-    }
-    let indices = nearest(&map, n);
+    let has_emission = colors.par_iter().any(|c| c.emission.max_element() > 0.);
+    let texels: Vec<([u8; 4], [u8; 3], [u8; 3], [u8; 3])> = hot
+        .par_iter()
+        .zip(&colors)
+        .map(|(h, c)| {
+            (
+                (c.base.extend(c.mask)).to_array().map(byte),
+                (c.normal * 0.5 + Vec3::splat(0.5)).to_array().map(byte),
+                [byte(h.ao), byte(c.rough), byte(c.metal)],
+                c.emission
+                    .to_array()
+                    .map(|s| if s < 0.02 { 0 } else { byte(s) }),
+            )
+        })
+        .collect();
+    let indices = nearest_packed(&map, n);
     let mut result = vec![
         Map::new("basecolor", n, if alpha { 4 } else { 3 }),
         Map::new("normal", n, 3),
@@ -164,24 +241,46 @@ pub fn maps(samples: Samples, colors: Vec<Color>, alpha: bool) -> Result<Vec<Map
         result.push(Map::new("emissive", n, 3));
     }
     result.par_iter_mut().enumerate().for_each(|(k, m)| {
+        let ch = m.channels;
+        let row_bytes = n * ch;
         m.pixels
-            .par_chunks_mut(m.channels)
-            .zip(&indices)
-            .for_each(|(px, &(id, close))| {
-                if id == EMPTY {
-                    if k == 1 {
-                        px[2] = 255;
-                    } else if k == 2 {
-                        px.copy_from_slice(&[255, 128, 0]);
+            .par_chunks_mut(row_bytes)
+            .zip(indices.par_chunks(n))
+            .for_each(|(row_px, row_idx)| match k {
+                0 => {
+                    for (px, &raw) in row_px.chunks_exact_mut(ch).zip(row_idx) {
+                        if raw != EMPTY {
+                            let id = (raw & !CLOSE_BIT) as usize;
+                            px.copy_from_slice(&texels[id].0[..ch]);
+                        }
                     }
-                } else {
-                    let t = &texels[id as usize];
-                    match k {
-                        0 => px.copy_from_slice(&t.0[..px.len()]),
-                        1 => px.copy_from_slice(&t.1),
-                        2 => px.copy_from_slice(&t.2),
-                        _ if close => px.copy_from_slice(&t.3),
-                        _ => {}
+                }
+                1 => {
+                    for (px, &raw) in row_px.chunks_exact_mut(3).zip(row_idx) {
+                        if raw == EMPTY {
+                            px[2] = 255;
+                        } else {
+                            let id = (raw & !CLOSE_BIT) as usize;
+                            px.copy_from_slice(&texels[id].1);
+                        }
+                    }
+                }
+                2 => {
+                    for (px, &raw) in row_px.chunks_exact_mut(3).zip(row_idx) {
+                        if raw == EMPTY {
+                            px.copy_from_slice(&[255, 128, 0]);
+                        } else {
+                            let id = (raw & !CLOSE_BIT) as usize;
+                            px.copy_from_slice(&texels[id].2);
+                        }
+                    }
+                }
+                _ => {
+                    for (px, &raw) in row_px.chunks_exact_mut(3).zip(row_idx) {
+                        if raw != EMPTY && (raw & CLOSE_BIT) != 0 {
+                            let id = (raw & !CLOSE_BIT) as usize;
+                            px.copy_from_slice(&texels[id].3);
+                        }
                     }
                 }
             });
@@ -222,7 +321,14 @@ fn material(cfg: &V, name: &str, base: usize, team: bool, emission: bool) -> V {
     }
     m
 }
+pub enum AtlasMaps {
+    Raw(Vec<Map>),
+    Png(Vec<Vec<u8>>),
+}
 impl Builder {
+    pub fn encoded(&self) -> &[Vec<u8>] {
+        &self.primary
+    }
     pub fn atlas(
         &mut self,
         job: &Job,
@@ -230,8 +336,12 @@ impl Builder {
         name: &str,
         ids: &[usize],
         parts: &mut [Part],
-        maps: Vec<Map>,
+        maps: AtlasMaps,
     ) -> Result<()> {
+        let has_emission = match &maps {
+            AtlasMaps::Raw(v) => v.len() == 4,
+            AtlasMaps::Png(v) => v.len() == 4,
+        };
         let multiple = cfg["atlas_groups"].items().len() > 1;
         let suffix = if multiple {
             format!("_{name}")
@@ -251,7 +361,7 @@ impl Builder {
                     &format!("{label}_{zone}"),
                     tex,
                     i == 0,
-                    i == 2 && maps.len() == 4,
+                    i == 2 && has_emission,
                 ));
             }
         } else {
@@ -260,7 +370,7 @@ impl Builder {
                 &label,
                 tex,
                 cfg["team_mask"] == "baseColorAlpha",
-                maps.len() == 4,
+                has_emission,
             ));
         }
         for &i in ids {
@@ -276,6 +386,16 @@ impl Builder {
                     1
                 };
         }
+        let maps = match maps {
+            AtlasMaps::Raw(v) => v,
+            AtlasMaps::Png(v) => {
+                for png in v {
+                    self.primary.push(png);
+                    self.tex_samplers.push(0);
+                }
+                return Ok(());
+            }
+        };
         if let Some(dir) = &job.qa_dir {
             fs::create_dir_all(dir)?;
         }
@@ -351,8 +471,7 @@ impl Builder {
         p.material = self.materials.len();
         let style = p.style.clone();
         let proj_mode = style.uv_projection.text("mode", "");
-        let wrap_s_repeat =
-            style.wrap_s.as_deref() == Some("repeat") || proj_mode == "cylindrical";
+        let wrap_s_repeat = style.wrap_s.as_deref() == Some("repeat") || proj_mode == "cylindrical";
         let wrap_t_repeat = style.wrap_t.as_deref() == Some("repeat");
         let sampler = match (wrap_s_repeat, wrap_t_repeat) {
             (false, false) => 0,
@@ -392,7 +511,10 @@ impl Builder {
         if let Some(rel) = &style.emissive_map {
             let idx = self.embed_direct_map(job, cfg, dir, rel, sampler)?;
             mat["emissiveTexture"] = json!({"index": idx});
-            let em = style.emissive.unwrap_or(Vec3::ONE).clamp(Vec3::ZERO, Vec3::ONE);
+            let em = style
+                .emissive
+                .unwrap_or(Vec3::ONE)
+                .clamp(Vec3::ZERO, Vec3::ONE);
             mat["emissiveFactor"] = json!(em);
         } else if let Some(em) = style.emissive {
             mat["emissiveFactor"] = json!(em.clamp(Vec3::ZERO, Vec3::ONE));
@@ -417,7 +539,10 @@ impl Builder {
             self.extensions_used.insert("KHR_materials_ior".into());
         }
         if let Some(spec) = style.specular {
-            exts.insert("KHR_materials_specular".into(), json!({"specularFactor": spec}));
+            exts.insert(
+                "KHR_materials_specular".into(),
+                json!({"specularFactor": spec}),
+            );
             self.extensions_used.insert("KHR_materials_specular".into());
         }
         if let Some(tr) = style.transmission {
@@ -440,7 +565,10 @@ impl Builder {
                 vol.insert("attenuationDistance".into(), json!(d));
             }
             if let Some(c) = style.attenuation_color {
-                vol.insert("attenuationColor".into(), json!(c.clamp(Vec3::ZERO, Vec3::ONE)));
+                vol.insert(
+                    "attenuationColor".into(),
+                    json!(c.clamp(Vec3::ZERO, Vec3::ONE)),
+                );
             }
             exts.insert("KHR_materials_volume".into(), V::Object(vol));
             self.extensions_used.insert("KHR_materials_volume".into());
@@ -454,7 +582,8 @@ impl Builder {
                 cc.insert("clearcoatRoughnessFactor".into(), json!(r));
             }
             exts.insert("KHR_materials_clearcoat".into(), V::Object(cc));
-            self.extensions_used.insert("KHR_materials_clearcoat".into());
+            self.extensions_used
+                .insert("KHR_materials_clearcoat".into());
         }
         if let Some(es) = style.emissive_strength {
             exts.insert(
@@ -517,7 +646,10 @@ fn apply_uv_projection(p: &mut Part) -> Result<()> {
     let span = (hi - lo).max(Vec3::splat(1e-5));
     let vec2_opt = |k: &str| -> Option<Vec2> {
         let a = proj[k].as_array()?;
-        Some(Vec2::new(a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32))
+        Some(Vec2::new(
+            a.first()?.as_f64()? as f32,
+            a.get(1)?.as_f64()? as f32,
+        ))
     };
     match mode {
         "planar" => {

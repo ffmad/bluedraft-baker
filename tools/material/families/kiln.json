@@ -1,0 +1,182 @@
+{
+  "format": "bluedraft.material-family",
+  "version": 1,
+  "name": "Kiln studies",
+  "base": "ash-glaze",
+  "guide": "Try a pooled celadon or a dry iron glaze. Turn the light across the grain and inspect the fine lines in Tile view.",
+  "add": [
+    {
+      "id": "pooled",
+      "field_key": "fracture",
+      "field": { "kind": "cells", "scale_mm": 6, "edge_mm": 0.265, "warp": 0.16, "edge_variation": 0.5 },
+      "opacity": 0.19,
+      "roughness": 0.125,
+      "albedo": "#53776b",
+      "relief_mm": -0.002
+    },
+    {
+      "id": "crazing",
+      "field_key": "fracture",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 6,
+        "edge_mm": 0.081,
+        "warp": 0.16,
+        "edge_variation": 0.5,
+        "edge_wear": 0.28
+      },
+      "opacity": 0.75,
+      "albedo": "#393729",
+      "roughness": 0.3,
+      "relief_mm": -0.012
+    },
+    {
+      "id": "secondary",
+      "field": { "kind": "cells", "scale_mm": 2.2, "edge_mm": 0.056, "warp": 0.1, "edge_variation": 0.62 },
+      "cutouts": ["pooled"],
+      "opacity": 0.28,
+      "albedo": "#4a4536",
+      "roughness": 0.22,
+      "relief_mm": -0.007
+    }
+  ],
+  "dials": [
+    {
+      "label": "Glaze depth",
+      "tip": "Cloudy mineral deposits and translucent colour.",
+      "bind": {
+        "kiln.opacity": [0.08, 0.65],
+        "milk.opacity": [0.05, 0.62],
+        "crystals.opacity": [0.045, 0.28]
+      }
+    },
+    {
+      "label": "Crazing",
+      "tip": "Finer secondary lines fade at pooled edges.",
+      "bind": { "crazing.opacity": [0, 0.98], "pooled.opacity": [0, 0.41], "secondary.opacity": [0, 0.54] }
+    },
+    {
+      "label": "Cell size",
+      "tip": "Sets the spacing of both networks together.",
+      "bind": {
+        "pooled.field.scale_mm": [2.4, 11.5],
+        "crazing.field.scale_mm": [2.4, 11.5],
+        "secondary.field.scale_mm": [0.85, 3.7]
+      }
+    },
+    {
+      "label": "Oxide specks",
+      "tip": "Iron flecks, pinholes and firing pits.",
+      "bind": {
+        "iron.opacity": [0.02, 0.95],
+        "iron.field.diameter_mm": [0.14, 0.43],
+        "pinholes.opacity": [0.01, 0.56]
+      }
+    },
+    {
+      "label": "Hand finish",
+      "tip": "Throwing lines and a slightly uneven surface.",
+      "bind": {
+        "throwing.opacity": [0.01, 0.29],
+        "throwing.relief_mm": [0.001, 0.027],
+        "peel.relief_mm": [0.001, 0.026]
+      }
+    },
+    {
+      "label": "Polish",
+      "tip": "Reduces roughness while preserving the fine relief.",
+      "bind": {
+        "base.roughness": [0.53, 0.085],
+        "kiln.roughness": [0.57, 0.105],
+        "milk.roughness": [0.46, 0.091],
+        "peel.roughness": [0.55, 0.12]
+      }
+    }
+  ],
+  "presets": [
+    {
+      "name": "sea-glass",
+      "values": [38, 69, 50, 22, 22, 90],
+      "paint": {
+        "base": "#8cbbad",
+        "kiln": "#5d9784",
+        "milk": "#c9e2d0",
+        "throwing": "#467565",
+        "pooled": "#36675c",
+        "crazing": "#293d31",
+        "secondary": "#384e42"
+      }
+    },
+    {
+      "name": "rice-white",
+      "values": [43, 37, 31, 30, 34, 78],
+      "paint": {
+        "base": "#e7dfcd",
+        "kiln": "#d9cfbf",
+        "milk": "#f7f2de",
+        "throwing": "#aea389",
+        "pooled": "#ab987c",
+        "crazing": "#826644",
+        "secondary": "#8e7754"
+      }
+    },
+    {
+      "name": "iron-tea",
+      "seed": 256,
+      "values": [74, 37, 76, 81, 40, 84],
+      "paint": {
+        "base": "#55271c",
+        "kiln": "#8b4b20",
+        "milk": "#d7802d",
+        "iron": "#201a19",
+        "pooled": "#411c11",
+        "crazing": "#251917",
+        "secondary": "#482815"
+      }
+    },
+    {
+      "name": "lapis",
+      "seed": 71504,
+      "values": [63, 26, 68, 13, 16, 86],
+      "paint": {
+        "base": "#112c5b",
+        "kiln": "#27346d",
+        "milk": "#576ead",
+        "iron": "#1a2943",
+        "throwing": "#15235d",
+        "pooled": "#101e49",
+        "crazing": "#0b1335",
+        "secondary": "#111c38",
+        "crystals": "#729295"
+      }
+    },
+    {
+      "name": "shino",
+      "seed": 5178,
+      "values": [83, 70, 15, 78, 84, 37],
+      "paint": {
+        "base": "#d6bfa4",
+        "kiln": "#b06d43",
+        "milk": "#fdedd5",
+        "iron": "#703f1d",
+        "pooled": "#835438",
+        "crazing": "#513424"
+      }
+    },
+    {
+      "name": "charcoal",
+      "seed": 922,
+      "values": [39, 6, 56, 46, 52, 16],
+      "paint": {
+        "base": "#2d2e2c",
+        "kiln": "#383933",
+        "milk": "#43433c",
+        "iron": "#996443",
+        "crystals": "#645542",
+        "throwing": "#191a1c",
+        "pooled": "#312c28",
+        "crazing": "#18191b"
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/matcha-atelier/cafe_animated.glb",
+  "input_sha256": "6f21dd9385946695a739e6d7af2d4bc94f562f3017f0d69c0c29e98345efb23a",
+  "rounds": 2,
+  "resolution": 1024,
+  "photo": "../../../../bluedraft-companion/live/matcha-atelier/refs/02-chair.jpg",
+  "photo_sha256": "6eb1d1adcc0e0960dc819aeecc26bab4706872e5a8be14572e2fe0b4928edfaa",
+  "crop": [
+    195,
+    365,
+    393,
+    337
+  ],
+  "polygon": [
+    [
+      221,
+      462
+    ],
+    [
+      285,
+      418
+    ],
+    [
+      383,
+      391
+    ],
+    [
+      486,
+      386
+    ],
+    [
+      553,
+      411
+    ],
+    [
+      522,
+      525
+    ],
+    [
+      480,
+      660
+    ],
+    [
+      358,
+      647
+    ],
+    [
+      262,
+      541
+    ]
+  ],
+  "node": 7,
+  "material": "Ink blue velvet",
+  "allow_recolor": true,
+  "direction": [
+    0.5,
+    0.27,
+    1.2
+  ],
+  "zoom": 1.2
+}

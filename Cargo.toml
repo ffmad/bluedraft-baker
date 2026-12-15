@@ -7,7 +7,7 @@ repository = "https://github.com/ffmad/bluedraft-baker"
 license-file = "LICENSE"
 keywords = ["gltf", "glb", "pbr", "texture", "baking"]
 readme = "README.md"
-include = ["src/**", "assets/plates/**", "tests/**", "examples/**", "README.md", "BENCHMARKS.md", "docs/**", "LICENSE", "Cargo.toml", "Cargo.lock"]
+include = ["build.rs", "src/**", "assets/plates/**", "tests/**", "examples/**", "README.md", "BENCHMARKS.md", "docs/**", "LICENSE", "Cargo.toml", "Cargo.lock"]
 
 [dependencies]
 anyhow = "1"

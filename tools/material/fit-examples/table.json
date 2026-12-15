@@ -1,0 +1,83 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/matcha-atelier/cafe_animated.glb",
+  "input_sha256": "6f21dd9385946695a739e6d7af2d4bc94f562f3017f0d69c0c29e98345efb23a",
+  "rounds": 2,
+  "resolution": 512,
+  "photo": "../../../../bluedraft-companion/live/matcha-atelier/refs/03-table.jpg",
+  "photo_sha256": "23926e3fc8aad6c5b5d85f1d9fec98bd130edb987f820a0fefce6e643ee30c6c",
+  "crop": [
+    24,
+    408,
+    493,
+    195
+  ],
+  "polygon": [
+    [
+      39,
+      490
+    ],
+    [
+      86,
+      454
+    ],
+    [
+      156,
+      435
+    ],
+    [
+      238,
+      424
+    ],
+    [
+      334,
+      428
+    ],
+    [
+      413,
+      449
+    ],
+    [
+      470,
+      474
+    ],
+    [
+      491,
+      507
+    ],
+    [
+      460,
+      538
+    ],
+    [
+      400,
+      562
+    ],
+    [
+      294,
+      582
+    ],
+    [
+      182,
+      578
+    ],
+    [
+      92,
+      554
+    ],
+    [
+      45,
+      525
+    ]
+  ],
+  "node": 5,
+  "material": "Breccia",
+  "direction": [
+    0.46,
+    0.85,
+    1.2
+  ],
+  "zoom": 1.4,
+  "allow_recolor": true
+}

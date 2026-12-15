@@ -1,0 +1,89 @@
+{
+  "format": "bluedraft.material-family",
+  "version": 1,
+  "name": "Table finishes",
+  "base": "honey-oak",
+  "guide": "Follow one board across the joins. Hold the seed to keep knots and pores aligned while you change the finish.",
+  "dials": [
+    {
+      "label": "Grain contrast",
+      "tip": "Keep rays and latewood registered to the same cut.",
+      "bind": {
+        "latewood.opacity": [0.16, 0.93],
+        "ray.opacity": [0.11, 0.76],
+        "fibre.opacity": [0.12, 0.48]
+      }
+    },
+    {
+      "label": "Open pores",
+      "tip": "Link dark pores with deeper relief.",
+      "bind": { "pores.opacity": [0.21, 0.94], "pores.relief_mm": [-0.021, -0.128] }
+    },
+    {
+      "label": "Knots",
+      "tip": "Draw tight inclusions out of the same board.",
+      "bind": { "knot.opacity": [0, 0.94], "knot.relief_mm": [-0.003, -0.073] }
+    },
+    {
+      "label": "Board joints",
+      "tip": "From filled seams to individual boards.",
+      "bind": { "join.opacity": [0.05, 0.97], "join.relief_mm": [-0.022, -0.21] }
+    },
+    {
+      "label": "Polish",
+      "tip": "Reduce roughness across the whole grain.",
+      "bind": {
+        "base.roughness": [0.67, 0.16],
+        "ground.roughness": [0.72, 0.19],
+        "latewood.roughness": [0.62, 0.18],
+        "ray.roughness": [0.58, 0.15],
+        "fibre.roughness": [0.69, 0.22]
+      }
+    }
+  ],
+  "presets": [
+    { "name": "amber", "values": [65, 57, 68, 83, 68] },
+    {
+      "name": "pale-ash",
+      "values": [26, 33, 21, 62, 41],
+      "paint": {
+        "base": "#e7d7b6",
+        "ground": "#b1966f",
+        "latewood": "#916d52",
+        "fibre": "#bda781",
+        "ray": "#fff4d9",
+        "pores": "#705c48",
+        "knot": "#66503d",
+        "join": "#725f49"
+      }
+    },
+    {
+      "name": "smoked",
+      "values": [73, 75, 83, 84, 22],
+      "paint": {
+        "base": "#785946",
+        "ground": "#483328",
+        "latewood": "#321e19",
+        "fibre": "#574034",
+        "ray": "#b99269",
+        "pores": "#221817",
+        "knot": "#321f19",
+        "join": "#160f0f"
+      }
+    },
+    {
+      "name": "ebony",
+      "values": [58, 21, 8, 48, 84],
+      "paint": {
+        "base": "#39312d",
+        "ground": "#241d1b",
+        "latewood": "#100d0d",
+        "fibre": "#251f1a",
+        "ray": "#5b493c",
+        "pores": "#110e0c",
+        "knot": "#141211",
+        "join": "#13110f"
+      }
+    }
+  ]
+}

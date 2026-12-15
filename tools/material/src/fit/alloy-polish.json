@@ -1,0 +1,16 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "alloy-polish",
+  "math": "portable-v1",
+  "tile_mm": 32,
+  "seed": 1721,
+  "resolution": 512,
+  "base": { "albedo": "#c4c4c4", "roughness": 0.165, "metallic": 1 },
+  "layers": [
+    { "id": "buff", "field": { "kind": "noise", "scale_mm": 3.5, "octaves": 4, "low": 0.13, "high": 0.9 },
+      "roughness": 0.19, "opacity": 0.78, "relief_mm": 0.001 },
+    { "id": "pores", "field": { "kind": "noise", "scale_mm": 0.4, "octaves": 2, "low": 0.12, "high": 0.9 },
+      "albedo": "#c3c3c3", "roughness": 0.22, "opacity": 0.28, "relief_mm": 0.0005 }
+  ]
+}

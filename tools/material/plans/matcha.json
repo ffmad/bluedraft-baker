@@ -1,0 +1,29 @@
+{
+  "format": "bluedraft.material-plan",
+  "version": 1,
+  "bindings": [
+    {
+      "material": "Breccia",
+      "bundle": "breccia-cut",
+      "normal_scale": 0.75
+    },
+    {
+      "material": "Oat ash glaze",
+      "bundle": "ash-glaze",
+      "detail_only": true,
+      "normal_scale": 0.5
+    },
+    {
+      "material": "Toasted porcelain",
+      "bundle": "ash-glaze",
+      "normal_scale": 0.65,
+      "mapping": "panels"
+    },
+    {
+      "material": "Ink blue velvet",
+      "bundle": "ink-velvet",
+      "normal_scale": 0.65,
+      "mapping": "panels"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "satin-grain",
+  "math": "portable-v1",
+  "tile_mm": 32,
+  "seed": 1181,
+  "resolution": 1024,
+  "base": { "albedo": "#777778", "roughness": 0.48 },
+  "layers": [
+    { "id": "grain", "field": { "kind": "noise", "scale_mm": 0.84, "octaves": 3, "low": 0.2, "high": 0.8 },
+      "albedo": "#89898a", "roughness": 0.56, "opacity": 0.73, "relief_mm": 0.038 },
+    { "id": "fine", "field": { "kind": "noise", "scale_mm": 0.36, "octaves": 2, "low": 0.28, "high": 0.72 },
+      "albedo": "#727272", "roughness": 0.42, "opacity": 0.58, "relief_mm": 0.017 }
+  ]
+}

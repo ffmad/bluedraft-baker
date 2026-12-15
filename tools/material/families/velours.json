@@ -1,0 +1,111 @@
+{
+  "format": "bluedraft.material-family",
+  "version": 1,
+  "name": "Upholstery",
+  "base": "ink-velvet",
+  "guide": "Follow the light across the pile. Hold the pattern to compare two finishes with the same brushed streaks.",
+  "dials": [
+    {
+      "label": "Nap length",
+      "tip": "Carry longer fibres over the short woven base.",
+      "bind": {
+        "pile.field.diameter_mm": [0.23, 0.415],
+        "pile.relief_mm": [0.028, 0.12],
+        "tips.field.diameter_mm": [0.12, 0.25],
+        "tips.relief_mm": [0.019, 0.085]
+      }
+    },
+    {
+      "label": "Brush direction",
+      "tip": "Turns the pile, tips and loose fibres together.",
+      "bind": {
+        "pile.field.angle_deg": [0, 165],
+        "tips.field.angle_deg": [-6, 159],
+        "loose.field.angle_deg": [7, 172]
+      }
+    },
+    {
+      "label": "Ground weave",
+      "tip": "Reveal the woven structure under the nap.",
+      "bind": { "weft.opacity": [0.1, 0.84], "weft.relief_mm": [0.043, 0.112], "nap.opacity": [0.91, 0.51] }
+    },
+    {
+      "label": "Wear",
+      "tip": "Disturb the ends and increase stray fibres.",
+      "bind": {
+        "loose.opacity": [0.03, 0.66],
+        "pile.field.spread_deg": [14, 64],
+        "tips.field.spread_deg": [22, 70],
+        "brushing.opacity": [0.21, 0.62]
+      }
+    },
+    {
+      "label": "Sheen",
+      "tip": "Lighten tips and lower their surface roughness.",
+      "bind": {
+        "tips.opacity": [0.08, 0.52],
+        "pile.roughness": [0.82, 0.48],
+        "tips.roughness": [0.78, 0.51]
+      }
+    }
+  ],
+  "presets": [
+    { "name": "midnight", "values": [54, 60, 44, 41, 57] },
+    {
+      "name": "moss",
+      "values": [69, 44, 18, 52, 68],
+      "paint": {
+        "base": "#343a2a",
+        "brushing": "#777d56",
+        "weft": "#656846",
+        "nap": "#40452b",
+        "pile": "#898667",
+        "soften": "#494c32",
+        "tips": "#abac7b",
+        "loose": "#aca880"
+      }
+    },
+    {
+      "name": "foxglove",
+      "values": [73, 76, 39, 45, 53],
+      "paint": {
+        "base": "#491e2e",
+        "brushing": "#924965",
+        "weft": "#643748",
+        "nap": "#6c3546",
+        "pile": "#ab6a84",
+        "soften": "#652b45",
+        "tips": "#cf909b",
+        "loose": "#c99389"
+      }
+    },
+    {
+      "name": "oat",
+      "values": [18, 23, 92, 35, 37],
+      "paint": {
+        "base": "#ac977a",
+        "brushing": "#d7c9b8",
+        "weft": "#71604c",
+        "nap": "#b2a18c",
+        "pile": "#ebddc8",
+        "soften": "#98866d",
+        "tips": "#fff2d9",
+        "loose": "#fbede3"
+      }
+    },
+    {
+      "name": "tobacco",
+      "values": [33, 58, 71, 68, 44],
+      "paint": {
+        "base": "#6b371f",
+        "brushing": "#9c643f",
+        "weft": "#9a5c39",
+        "nap": "#703e2a",
+        "pile": "#be7e4c",
+        "soften": "#7e412b",
+        "tips": "#dd995d",
+        "loose": "#fac279"
+      }
+    }
+  ]
+}

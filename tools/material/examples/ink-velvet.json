@@ -1,0 +1,127 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "ink-velvet",
+  "tile_mm": 48,
+  "seed": 487,
+  "resolution": 1024,
+  "base": {
+    "albedo": "#0b0d12",
+    "roughness": 0.873
+  },
+  "layers": [
+    {
+      "id": "brushing",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 9,
+        "octaves": 4,
+        "low": 0.1,
+        "high": 0.9,
+        "elongation": [
+          1,
+          1.8
+        ]
+      },
+      "albedo": "#242b34",
+      "roughness": 0.77,
+      "opacity": 0.48,
+      "relief_mm": 0.031
+    },
+    {
+      "id": "weft",
+      "field": {
+        "kind": "weave",
+        "pitch_mm": 0.64,
+        "fill": 0.98,
+        "strands": 4,
+        "twill": true
+      },
+      "albedo": "#222936",
+      "roughness": 0.68,
+      "opacity": 0.48,
+      "relief_mm": 0.091
+    },
+    {
+      "id": "nap",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 1.8,
+        "octaves": 5,
+        "low": 0.25,
+        "high": 0.85,
+        "elongation": [
+          1,
+          1.6
+        ]
+      },
+      "albedo": "#0c1019",
+      "roughness": 0.845,
+      "opacity": 0.8,
+      "relief_mm": 0.031
+    },
+    {
+      "id": "pile",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 0.28,
+        "diameter_mm": 0.387,
+        "aspect": 0.23,
+        "angle_deg": 99,
+        "spread_deg": 36
+      },
+      "albedo": "#525766",
+      "roughness": 0.62,
+      "opacity": 0.31,
+      "relief_mm": 0.086
+    },
+    {
+      "id": "soften",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 0.22,
+        "octaves": 2,
+        "low": 0.3,
+        "high": 0.83,
+        "elongation": [
+          1,
+          1.8
+        ]
+      },
+      "albedo": "#171d27",
+      "roughness": 0.87,
+      "opacity": 0.38,
+      "relief_mm": 0.047
+    },
+    {
+      "id": "tips",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 0.168,
+        "diameter_mm": 0.245,
+        "aspect": 0.26,
+        "angle_deg": 93,
+        "spread_deg": 43
+      },
+      "albedo": "#64676f",
+      "roughness": 0.64,
+      "opacity": 0.37,
+      "relief_mm": 0.063
+    },
+    {
+      "id": "loose",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 0.87,
+        "diameter_mm": 0.88,
+        "aspect": 0.055,
+        "angle_deg": 106,
+        "spread_deg": 50
+      },
+      "albedo": "#727274",
+      "roughness": 0.64,
+      "opacity": 0.27,
+      "relief_mm": 0.078
+    }
+  ]
+}

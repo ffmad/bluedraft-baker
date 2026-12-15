@@ -1,0 +1,28 @@
+{
+  "archetype": "mammal/feline/domestic_cat/v1",
+  "units": "mm",
+  "seated_relaxed": {
+    "seated_height_mm": 316.0,
+    "head_width_mm": 102.3,
+    "head_width_over_height": 0.324,
+    "eye_to_nose_drop_over_head_w": 0.247,
+    "ear_rise_over_head_w": 0.216,
+    "nose_proj_over_height": 0.065,
+    "haunch_width_over_height": 0.465,
+    "nose_tip_mm": [
+      0.1,
+      239.1,
+      163.8
+    ],
+    "eye_y_mm": 264.4,
+    "eye_z_mm": 143.4,
+    "crown_y_mm": 293.9,
+    "ear_tip_y_mm": 316.0
+  },
+  "silhouette_vs_turnaround": {
+    "front_iou": 0.3263,
+    "front_chamfer_pct_h": 5.23,
+    "left_iou": 0.3202,
+    "left_chamfer_pct_h": 7.23
+  }
+}

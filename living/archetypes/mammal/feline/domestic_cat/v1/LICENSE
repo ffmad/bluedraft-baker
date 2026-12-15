@@ -1,0 +1,11 @@
+CC0 1.0 Universal (Public Domain Dedication)
+
+Source meshes vendored in this archetype:
+- seated_relaxed_clay.glb: derived from mint.gg "American Shorthair Cat"
+  (https://mint.gg/free-3d-models/american-shorthair-cat, CC0 1.0 Universal)
+  SHA-256 (conditioned): 3b1ff67be2e1bbfacf3454f7f5bcbdd09d462bc53563fa010b98d49257acd70a
+- standing_neutral_clay.glb: derived from mint.gg "Bengal Cat"
+  (https://mint.gg/free-3d-models/bengal-cat, CC0 1.0 Universal)
+  SHA-256 (conditioned): 5decbd7c9cf9ebb1e61e142944005a5dca6c8ecb6f1a7b44eee6dfb51462b8f5
+
+License deed: https://creativecommons.org/publicdomain/zero/1.0/

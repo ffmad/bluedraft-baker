@@ -1,0 +1,159 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "selvedge",
+  "resolution": 1024,
+  "tile_mm": 12,
+  "seed": 23614,
+  "base": {
+    "albedo": "#211b1b",
+    "roughness": 0.83
+  },
+  "loom": {
+    "threads": 16,
+    "fill": 0.89,
+    "plies": 4,
+    "turns": 9,
+    "flute": 0.14,
+    "twill": true
+  },
+  "layers": [
+    {
+      "id": "warp",
+      "field": {
+        "kind": "yarn",
+        "channel": "warp"
+      },
+      "albedo": "#395369",
+      "roughness": 0.71
+    },
+    {
+      "id": "weft",
+      "field": {
+        "kind": "yarn",
+        "channel": "weft"
+      },
+      "albedo": "#d5c2a3",
+      "roughness": 0.76
+    },
+    {
+      "id": "profile",
+      "field": {
+        "kind": "yarn",
+        "channel": "height"
+      },
+      "relief_mm": 0.47
+    },
+    {
+      "id": "twist",
+      "field": {
+        "kind": "yarn",
+        "channel": "filament"
+      },
+      "opacity": 0.68
+    },
+    {
+      "id": "shadow",
+      "field": {
+        "kind": "yarn",
+        "channel": "filament"
+      },
+      "albedo": "#1d1d21",
+      "roughness": 0.75,
+      "opacity": 0.245
+    },
+    {
+      "id": "furrow",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 0.08,
+        "low": 0.2,
+        "high": 0.81,
+        "octaves": 3
+      },
+      "albedo": "#110d12",
+      "roughness": 0.79,
+      "opacity": 0.2,
+      "mask": "twist",
+      "invert_mask": true
+    },
+    {
+      "id": "dyed",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 1.31,
+        "low": 0.25,
+        "high": 0.8,
+        "octaves": 3,
+        "elongation": [
+          1.88,
+          1
+        ]
+      },
+      "albedo": "#383037",
+      "opacity": 0.17
+    },
+    {
+      "id": "fibres",
+      "field": {
+        "kind": "strand",
+        "spacing_mm": 0.132,
+        "length_mm": 0.26,
+        "width_mm": 0.027,
+        "angle_deg": 69,
+        "spread_deg": 7,
+        "bend": 0.22,
+        "jaggedness": 0.085
+      },
+      "mask": "warp",
+      "albedo": "#506b7c",
+      "roughness": 0.61,
+      "opacity": 0.34
+    },
+    {
+      "id": "woof",
+      "field": {
+        "kind": "strand",
+        "spacing_mm": 0.131,
+        "length_mm": 0.26,
+        "width_mm": 0.024,
+        "angle_deg": 17,
+        "spread_deg": 7,
+        "bend": 0.25,
+        "jaggedness": 0.115
+      },
+      "mask": "weft",
+      "albedo": "#30200f",
+      "roughness": 0.78,
+      "opacity": 0.38
+    },
+    {
+      "id": "spun",
+      "field": {
+        "kind": "yarn",
+        "channel": "filament"
+      },
+      "opacity": 0.025,
+      "albedo": "#f1e0c6",
+      "roughness": 0.64
+    },
+    {
+      "id": "fuzz",
+      "field": {
+        "kind": "strand",
+        "spacing_mm": 0.48,
+        "length_mm": 0.85,
+        "width_mm": 0.013,
+        "angle_deg": 92,
+        "spread_deg": 65,
+        "bend": 0.79,
+        "jaggedness": 0.31,
+        "fork": 0
+      },
+      "albedo": "#e7dbc1",
+      "roughness": 0.88,
+      "opacity": 0.09,
+      "relief_mm": 0.026
+    }
+  ]
+}

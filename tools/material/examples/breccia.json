@@ -1,0 +1,348 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "breccia",
+  "tile_mm": 640,
+  "seed": 50661,
+  "resolution": 1024,
+  "base": {
+    "albedo": "#413536",
+    "roughness": 0.212
+  },
+  "layers": [
+    {
+      "id": "matrix",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 178,
+        "octaves": 6,
+        "low": 0.2,
+        "high": 0.92,
+        "elongation": [
+          1.65,
+          1
+        ]
+      },
+      "albedo": "#b1a39c",
+      "roughness": 0.19,
+      "opacity": 0.64,
+      "relief_mm": 0.003
+    },
+    {
+      "id": "clasts",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 81,
+        "warp": 0.47
+      },
+      "albedo": "#20171f",
+      "roughness": 0.231,
+      "opacity": 0.91,
+      "relief_mm": -0.004
+    },
+    {
+      "id": "cloud",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 61,
+        "octaves": 7,
+        "low": 0.36,
+        "high": 0.86
+      },
+      "albedo": "#beb3ae",
+      "roughness": 0.206,
+      "opacity": 0.58,
+      "relief_mm": 0.002
+    },
+    {
+      "id": "smoke",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 47,
+        "octaves": 5,
+        "low": 0.34,
+        "high": 0.79,
+        "elongation": [
+          1.6,
+          1
+        ]
+      },
+      "albedo": "#181519",
+      "roughness": 0.203,
+      "opacity": 0.79,
+      "relief_mm": -0.002
+    },
+    {
+      "id": "crush",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 22.4,
+        "warp": 0.31
+      },
+      "albedo": "#cfc2bd",
+      "roughness": 0.225,
+      "opacity": 0.63,
+      "relief_mm": 0.003
+    },
+    {
+      "id": "granules",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 6.2,
+        "low": 0.37,
+        "high": 0.76,
+        "octaves": 4
+      },
+      "albedo": "#302725",
+      "roughness": 0.217,
+      "opacity": 0.41,
+      "relief_mm": -0.0018
+    },
+    {
+      "id": "ink",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 22.4,
+        "warp": 0.31
+      },
+      "albedo": "#19151d",
+      "roughness": 0.232,
+      "opacity": 0.91,
+      "relief_mm": -0.004,
+      "field_key": "crush",
+      "mask": "smoke"
+    },
+    {
+      "id": "split",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 7,
+        "warp": 0.22
+      },
+      "albedo": "#c8b7aa",
+      "roughness": 0.197,
+      "opacity": 0.145,
+      "relief_mm": 0.002
+    },
+    {
+      "id": "oxide",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 28,
+        "low": 0.39,
+        "high": 0.66,
+        "octaves": 6,
+        "elongation": [
+          1.8,
+          1
+        ]
+      },
+      "albedo": "#1a1014",
+      "roughness": 0.204,
+      "opacity": 0.72,
+      "relief_mm": -0.0012
+    },
+    {
+      "id": "matrix-light",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 7.8,
+        "octaves": 4,
+        "low": 0.33,
+        "high": 0.85
+      },
+      "albedo": "#aea199",
+      "roughness": 0.21,
+      "opacity": 0.19,
+      "relief_mm": 0.002
+    },
+    {
+      "id": "bands",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 81,
+        "warp": 0.47,
+        "edge_mm": 9.6,
+        "edge_variation": 0.43
+      },
+      "albedo": "#e1d6cd",
+      "roughness": 0.168,
+      "opacity": 0.39,
+      "relief_mm": 0.004,
+      "field_key": "clasts"
+    },
+    {
+      "id": "calcite",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 168,
+        "warp": 0.177,
+        "edge_mm": 4.56,
+        "edge_variation": 0.54
+      },
+      "albedo": "#f0e8df",
+      "roughness": 0.16,
+      "opacity": 0.93,
+      "relief_mm": 0.002,
+      "field_key": "cut"
+    },
+    {
+      "id": "quartz",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 19,
+        "octaves": 5,
+        "low": 0.32,
+        "high": 0.78
+      },
+      "albedo": "#fffaf2",
+      "roughness": 0.155,
+      "opacity": 0.77,
+      "relief_mm": 0.001,
+      "mask": "calcite"
+    },
+    {
+      "id": "filament",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 49,
+        "warp": 0.21,
+        "edge_mm": 1.52,
+        "edge_variation": 0.82
+      },
+      "albedo": "#fcf0e8",
+      "roughness": 0.188,
+      "opacity": 0.31,
+      "relief_mm": 0.004,
+      "mask": "smoke"
+    },
+    {
+      "id": "fracture",
+      "field": {
+        "kind": "vein",
+        "scale_mm": 63,
+        "width_mm": 2.4,
+        "warp": 0.26,
+        "broken": 0.59
+      },
+      "albedo": "#efe8da",
+      "roughness": 0.175,
+      "opacity": 0.4,
+      "relief_mm": 0.002
+    },
+    {
+      "id": "chips",
+      "field": {
+        "kind": "cells",
+        "scale_mm": 22.4,
+        "warp": 0.31,
+        "edge_mm": 3.6,
+        "edge_variation": 0.48
+      },
+      "albedo": "#dcd0bc",
+      "roughness": 0.186,
+      "opacity": 0.55,
+      "relief_mm": 0.002,
+      "field_key": "crush",
+      "mask": "oxide"
+    },
+    {
+      "id": "threads",
+      "field": {
+        "kind": "vein",
+        "scale_mm": 36,
+        "width_mm": 1.85,
+        "warp": 0.47,
+        "broken": 0.49
+      },
+      "albedo": "#fff9ef",
+      "roughness": 0.157,
+      "opacity": 0.29,
+      "relief_mm": 0.003
+    },
+    {
+      "id": "iron",
+      "field": {
+        "kind": "vein",
+        "scale_mm": 38,
+        "width_mm": 1.7,
+        "warp": 0.32,
+        "broken": 0.45
+      },
+      "albedo": "#372c2a",
+      "roughness": 0.29,
+      "opacity": 0.43,
+      "relief_mm": -0.004
+    },
+    {
+      "id": "flecks",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 2.5,
+        "diameter_mm": 1.4,
+        "aspect": 0.62
+      },
+      "albedo": "#e1dbca",
+      "roughness": 0.232,
+      "opacity": 0.47,
+      "relief_mm": 0.001
+    },
+    {
+      "id": "crystal-dust",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 3.6,
+        "low": 0.43,
+        "high": 0.91,
+        "octaves": 3
+      },
+      "albedo": "#d2c8c1",
+      "roughness": 0.211,
+      "opacity": 0.172,
+      "relief_mm": 0.0019
+    },
+    {
+      "id": "stringer",
+      "field": {
+        "kind": "vein",
+        "scale_mm": 161,
+        "width_mm": 3.8,
+        "warp": 0.28,
+        "broken": 0.62
+      },
+      "albedo": "#ebe4dc",
+      "roughness": 0.167,
+      "opacity": 0.31,
+      "relief_mm": 0.0016
+    },
+    {
+      "id": "ground",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 5,
+        "octaves": 4,
+        "low": 0.33,
+        "high": 0.8
+      },
+      "albedo": "#5d544f",
+      "roughness": 0.186,
+      "opacity": 0.23,
+      "relief_mm": -0.001
+    },
+    {
+      "id": "splinter",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 5,
+        "low": 0.39,
+        "high": 0.87,
+        "octaves": 3
+      },
+      "albedo": "#d7cdc8",
+      "roughness": 0.195,
+      "opacity": 0.35,
+      "relief_mm": 0.0013,
+      "mask": "cloud"
+    }
+  ]
+}

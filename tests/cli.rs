@@ -106,6 +106,7 @@ fn standalone_diagnostics() {
     let j: Value = serde_json::from_str(&c.ok(&["doctor", "--json"])).unwrap();
     assert_eq!(j["ready"], true);
     assert_eq!(j["kernel"], "rust");
+    assert!(j["metal_ao"].is_boolean());
     assert_eq!(j["webp_quality"], cfg!(feature = "webp-quality"));
     assert_eq!(j["plates"].as_array().unwrap().len(), 2);
     assert!(c
@@ -445,19 +446,48 @@ fn optical_khr_extensions_and_direct_planar_cylindrical_maps() {
         "KHR_materials_specular",
         "KHR_materials_emissive_strength",
     ] {
-        assert!(exts.iter().any(|e| e == required), "Missing {required} in {exts:?}");
+        assert!(
+            exts.iter().any(|e| e == required),
+            "Missing {required} in {exts:?}"
+        );
     }
     let mats = j["materials"].as_array().unwrap();
     assert_eq!(mats.len(), 3);
-    let lens = mats.iter().find(|m| m["name"] == "ExcludedPBR_frosted_lens").unwrap();
+    let lens = mats
+        .iter()
+        .find(|m| m["name"] == "ExcludedPBR_frosted_lens")
+        .unwrap();
     assert_eq!(lens["alphaMode"], "BLEND");
-    assert!((lens["pbrMetallicRoughness"]["baseColorFactor"][3].as_f64().unwrap() - 0.42).abs() < 1e-4);
-    assert!((lens["extensions"]["KHR_materials_ior"]["ior"].as_f64().unwrap() - 1.54).abs() < 1e-4);
-    let led = mats.iter().find(|m| m["name"] == "ExcludedPBR_led_ring").unwrap();
-    assert!((led["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"].as_f64().unwrap() - 2.6).abs() < 1e-4);
+    assert!(
+        (lens["pbrMetallicRoughness"]["baseColorFactor"][3]
+            .as_f64()
+            .unwrap()
+            - 0.42)
+            .abs()
+            < 1e-4
+    );
+    assert!(
+        (lens["extensions"]["KHR_materials_ior"]["ior"]
+            .as_f64()
+            .unwrap()
+            - 1.54)
+            .abs()
+            < 1e-4
+    );
+    let led = mats
+        .iter()
+        .find(|m| m["name"] == "ExcludedPBR_led_ring")
+        .unwrap();
+    assert!(
+        (led["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"]
+            .as_f64()
+            .unwrap()
+            - 2.6)
+            .abs()
+            < 1e-4
+    );
     assert_eq!(
-        led["pbrMetallicRoughness"]["baseColorTexture"]["index"],
-        led["emissiveTexture"]["index"],
+        led["pbrMetallicRoughness"]["baseColorTexture"]["index"], led["emissiveTexture"]["index"],
         "Shared base_color_map and emissive_map should deduplicate image embedding"
     );
     // Cylindrical LED map uses repeat-S sampler (index 1)
@@ -466,4 +496,261 @@ fn optical_khr_extensions_and_direct_planar_cylindrical_maps() {
     assert_eq!(j["samplers"][1]["wrapS"], 10497);
     // Only 2 unique images embedded (face.png + led.png)
     assert_eq!(j["images"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn density_check_uses_output_groups_and_never_writes_a_failed_bake() {
+    let c = Case::new("density");
+    c.panel(
+        json!([{"name":"root","children":[1,2]},{"name":"left","mesh":0},
+        {"name":"right","mesh":0,"translation":[0.4,0.,0.]}]),
+    );
+    c.write(
+        "recipe.json",
+        json!({"max_density_ratio":1.5,"atlas_groups":[
+        {"name":"large","patterns":["left"],"res":512},
+        {"name":"small","patterns":["*"],"res":64}]})
+        .to_string(),
+    );
+    c.write("keep.glb", "untouched");
+    let args = [
+        "bake",
+        "--in",
+        "panel.glb",
+        "--config",
+        "recipe.json",
+        "--out",
+        "keep.glb",
+    ];
+    let failure = c.run(&args, "2");
+    assert!(!failure.status.success());
+    assert!(
+        String::from_utf8_lossy(&failure.stderr).contains("before rasterization"),
+        "{failure:?}"
+    );
+    assert!(!String::from_utf8_lossy(&failure.stdout).contains("Rasterized"));
+    c.write(
+        "recipe.json",
+        r#"{"split_patterns":["*"],"max_density_ratio":1.1}"#,
+    );
+    let info = c.ok(&[&args[..], &["--density-only"]].concat());
+    assert!(info.contains("\"atlased_primitives\":2"), "{info}");
+    assert_eq!(c.read("keep.glb"), b"untouched");
+}
+
+#[test]
+fn local_png_cache_is_scoped_checked_and_replayable() {
+    let c = Case::new("atlas-cache");
+    let shape = |x: f64| json!([{"name":"kit","children":[1,2]},{"name":"base","mesh":0},{"name":"rim","mesh":0,"translation":[x,0,0]}]);
+    c.panel(shape(1.));
+    let mut cfg = json!({"res":96,"ao_dirs":4,"ao_sm_res":64,"styles":{"base":{"plate":{"albedo":"coat.png"}},"rim":{"emissive":[0,1,0]}},"atlas_groups":[{"name":"A","patterns":["base"]},{"name":"B","patterns":["rim"]}]});
+    let coat = |v| {
+        image::RgbImage::from_pixel(8, 8, image::Rgb([v, 63, 82]))
+            .save(c.0.join("coat.png"))
+            .unwrap()
+    };
+    coat(20);
+    let compare = |v: &Value, hits: usize| {
+        c.write("cache.json", v.to_string());
+        let args = [
+            "bake",
+            "--in",
+            "panel.glb",
+            "--config",
+            "cache.json",
+            "--out",
+            "result.glb",
+            "--no-webp",
+        ];
+        c.ok(&args);
+        let reference = c.read("result.glb");
+        let mut cached = args.to_vec();
+        cached.extend(["--atlas-cache", "store"]);
+        let output = c.ok(&cached);
+        assert_eq!(output.matches("Atlas cache hit").count(), hits, "{output}");
+        assert!(c.read("result.glb") == reference)
+    };
+    compare(&cfg, 0);
+    compare(&cfg, 2);
+    let file = fs::read_dir(c.0.join("store"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let mut corrupt = fs::read(&file).unwrap();
+    corrupt[80] ^= 4;
+    fs::write(file, corrupt).unwrap();
+    compare(&cfg, 1);
+    coat(234);
+    compare(&cfg, 1);
+    cfg["styles"]["rim"]["emissive"] = json!([1, 0, 0]);
+    compare(&cfg, 1);
+    cfg["ao_dirs"] = json!(8);
+    compare(&cfg, 0);
+    c.panel(shape(1.2));
+    compare(&cfg, 0);
+    compare(&cfg, 2);
+}
+
+#[test]
+fn editing_distant_group_preserves_cache_hit_on_untouched_group() {
+    let c = Case::new("atlas-cache-incremental");
+    // Three well-separated groups inside a fixed outer span (`diag ~ 21`):
+    // `left` at x=0, `mid` at x=10, `right` at x=20 (`ao_pad ~ 5.25`).
+    // Moving `mid` slightly (10.0 -> 10.4) keeps `left` and `right` completely outside `mid`'s
+    // AO neighborhood while preserving global `scene.diag` — so A and C hit cache (2 hits), B rebuilds!
+    let make = |mid_x: f64| {
+        json!([
+            {"name":"kit","children":[1,2,3]},
+            {"name":"left","mesh":0,"translation":[0.0,0,0]},
+            {"name":"mid","mesh":0,"translation":[mid_x,0,0]},
+            {"name":"right","mesh":0,"translation":[20.0,0,0]}
+        ])
+    };
+    c.panel(make(10.0));
+    let cfg = json!({
+        "res": 64,
+        "ao_dirs": 8,
+        "ao_sm_res": 48,
+        "atlas_groups": [
+            {"name":"A","patterns":["left"]},
+            {"name":"B","patterns":["mid"]},
+            {"name":"C","patterns":["right"]}
+        ]
+    });
+    c.write("cfg.json", cfg.to_string());
+    let base_args = [
+        "bake",
+        "--in",
+        "panel.glb",
+        "--config",
+        "cfg.json",
+        "--out",
+        "out.glb",
+        "--no-webp",
+        "--atlas-cache",
+        "store",
+    ];
+    let cold = c.ok(&base_args);
+    assert_eq!(cold.matches("Atlas cache hit").count(), 0, "{cold}");
+    let warm = c.ok(&base_args);
+    assert_eq!(warm.matches("Atlas cache hit").count(), 3, "{warm}");
+
+    c.panel(make(10.4));
+    let inc = c.ok(&base_args);
+    assert_eq!(
+        inc.matches("Atlas cache hit").count(),
+        2,
+        "untouched distant atlas groups A & C must hit cache when mid changes: {inc}"
+    );
+    let inc_glb = c.read("out.glb");
+    c.ok(&[
+        "bake",
+        "--in",
+        "panel.glb",
+        "--config",
+        "cfg.json",
+        "--out",
+        "cold.glb",
+        "--no-webp",
+    ]);
+    assert_eq!(inc_glb, c.read("cold.glb"), "incremental cache output must match cold bake byte-for-byte");
+}
+
+#[test]
+fn metal_gpu_and_cpu_fallback_parity() {
+    let c = Case::new("metal-parity");
+    // Multi-panel occluded assembly: horizontal base + upright back wall + canopy overhang.
+    c.panel(json!([
+        {"name":"rig","children":[1,2,3]},
+        {"name":"deck","mesh":0,"rotation":[-0.7071068,0,0,0.7071068],"translation":[0,0.0,0]},
+        {"name":"wall","mesh":0,"translation":[0,0.1,-0.1]},
+        {"name":"canopy","mesh":0,"rotation":[0.7071068,0,0,0.7071068],"translation":[0,0.15,0]}
+    ]));
+    c.write(
+        "recipe.json",
+        json!({
+            "res": 128,
+            "ao_dirs": 24,
+            "ao_sm_res": 128,
+            "ao_scope": "smart_layers",
+            "interior_layers": ["canopy"],
+            "styles": {
+                "plastic": {
+                    "base_srgb": [0.6, 0.62, 0.65],
+                    "plate": {"dir": "builtin:micro_pbt_polymer"}
+                }
+            }
+        })
+        .to_string(),
+    );
+
+    // Doctor reports metal_ao=false when BLUEDRAFT_GPU=0.
+    let doc_cpu = Command::new(env!("CARGO_BIN_EXE_bluedraft-baker"))
+        .args(["doctor", "--json"])
+        .current_dir(&c.0)
+        .env("PATH", "")
+        .env("BLUEDRAFT_GPU", "0")
+        .output()
+        .unwrap();
+    assert!(doc_cpu.status.success(), "{doc_cpu:?}");
+    let dj: Value = serde_json::from_slice(&doc_cpu.stdout).unwrap();
+    assert_eq!(dj["metal_ao"], false);
+
+    let run_mode = |gpu: &str, out_glb: &str, qa: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_bluedraft-baker"))
+            .args([
+                "bake",
+                "--in",
+                "panel.glb",
+                "--config",
+                "recipe.json",
+                "--out",
+                out_glb,
+                "--no-webp",
+                "--qa-dir",
+                qa,
+            ])
+            .current_dir(&c.0)
+            .env("PATH", "")
+            .env("RAYON_NUM_THREADS", "2")
+            .env("BLUEDRAFT_GPU", gpu)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+
+    run_mode("0", "cpu.glb", "qa_cpu");
+    run_mode("1", "gpu_a.glb", "qa_gpu_a");
+    run_mode("1", "gpu_b.glb", "qa_gpu_b");
+
+    // Repeated GPU runs must be byte-for-byte deterministic.
+    assert_eq!(c.read("gpu_a.glb"), c.read("gpu_b.glb"));
+
+    let jc = c.inspect("cpu.glb", 128, false);
+    let jg = c.inspect("gpu_a.glb", 128, false);
+    for key in ["nodes", "meshes", "materials", "accessors"] {
+        assert_eq!(jc[key], jg[key]);
+    }
+    for map in ["basecolor", "normal", "orm"] {
+        let a = image::open(c.0.join(format!("qa_cpu/{map}.png")))
+            .unwrap()
+            .into_rgb8();
+        let b = image::open(c.0.join(format!("qa_gpu_a/{map}.png")))
+            .unwrap()
+            .into_rgb8();
+        assert_eq!(a.dimensions(), b.dimensions());
+        let sum: u64 = a
+            .as_raw()
+            .iter()
+            .zip(b.as_raw())
+            .map(|(&x, &y)| x.abs_diff(y) as u64)
+            .sum();
+        let mae = sum as f64 / a.as_raw().len() as f64;
+        assert!(
+            mae < 1.0,
+            "GPU vs CPU map '{map}' MAE={mae:.4}/255 exceeded tolerance"
+        );
+    }
 }

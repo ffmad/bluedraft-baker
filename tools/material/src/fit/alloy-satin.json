@@ -1,0 +1,16 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "alloy-satin",
+  "math": "portable-v1",
+  "tile_mm": 24,
+  "seed": 6011,
+  "resolution": 512,
+  "base": { "albedo": "#adafaf", "roughness": 0.35, "metallic": 1 },
+  "layers": [
+    { "id": "fine", "field": { "kind": "noise", "scale_mm": 0.45, "octaves": 3, "low": 0.12, "high": 0.88 },
+      "albedo": "#b0b2b2", "roughness": 0.375, "opacity": 0.52, "relief_mm": 0.0031 },
+    { "id": "haze", "field": { "kind": "noise", "scale_mm": 4.3, "octaves": 3, "low": 0.1, "high": 0.9 },
+      "albedo": "#a8aaaa", "roughness": 0.33, "opacity": 0.58, "relief_mm": 0.002 }
+  ]
+}

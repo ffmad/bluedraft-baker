@@ -1,15 +1,19 @@
-//! Native CPU material and decal baker. No runtime interpreter or compiler.
-#![forbid(unsafe_code)]
+//! Native material and decal baker (CPU + Apple Metal GPU AO). No runtime interpreter or compiler.
+#![deny(unsafe_code)]
 mod assets;
 mod atlas;
+mod atlas_cache;
 mod config;
 mod decals;
+mod density;
+mod digest;
 mod geometry;
+mod metal_ao;
 mod output;
 mod raster;
 mod shading;
 
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use clap::{Parser, Subcommand};
 use config::Options;
 use serde_json::json;
@@ -43,6 +47,9 @@ struct Job {
     out_png: Option<PathBuf>,
     #[arg(long)]
     no_webp: bool,
+    /// Only pack and check atlas density. The output path is never written.
+    #[arg(long)]
+    density_only: bool,
     /// Override resolution for every atlas, including groups with their own resolution.
     #[arg(long = "res", visible_alias = "resolution")]
     res: Option<usize>,
@@ -50,6 +57,9 @@ struct Job {
     ao_dirs: Option<usize>,
     #[arg(long)]
     qa_dir: Option<PathBuf>,
+    /// Reuse PNG atlases for local iterations. Also BLUEDRAFT_BAKER_CACHE.
+    #[arg(long)]
+    atlas_cache: Option<PathBuf>,
 }
 
 fn main() -> Result<()> {
@@ -66,6 +76,7 @@ fn main() -> Result<()> {
             println!(
                 "{}",
                 json!({"ready":true,"version":env!("CARGO_PKG_VERSION"),"kernel":"rust",
+                "metal_ao":metal_ao::gpu_enabled(),
                 "webp":true,"webp_quality":cfg!(feature="webp-quality"),"plates":assets::BUILTINS,
                 "threads":rayon::current_num_threads()})
             );
@@ -76,6 +87,9 @@ fn main() -> Result<()> {
 }
 fn run(job: Job) -> Result<()> {
     let now = Instant::now();
+    if !job.density_only {
+        metal_ao::warmup_async();
+    }
     ensure!(
         job.out_png.as_ref() != Some(&job.output),
         "Use separate output paths for --out and --out-png"
@@ -85,7 +99,8 @@ fn run(job: Job) -> Result<()> {
         .config
         .parent()
         .unwrap_or_else(|| std::path::Path::new("."));
-    let mut scene = geometry::load(&job.input, &cfg)?;
+    let input = std::fs::read(&job.input).with_context(|| format!("Reading {:?}", job.input))?;
+    let mut scene = geometry::load(&input, &cfg)?;
     let mut jobs = decals::load(&scene, &cfg, dir)?;
     let triangles = scene
         .parts
@@ -130,8 +145,8 @@ fn run(job: Job) -> Result<()> {
             .unwrap_or(sets.len() - 1);
         sets[group].push(i);
     }
-    let mut atlas_count = 0;
-    for (index, ids) in sets.iter().enumerate() {
+    let mut plans = Vec::new();
+    for (index, ids) in sets.into_iter().enumerate() {
         if ids.is_empty() {
             continue;
         }
@@ -147,23 +162,65 @@ fn run(job: Job) -> Result<()> {
             (16..=8192).contains(&n),
             "Atlas resolution {n} out of range (16..8192)"
         );
+        plans.push((name, n, ids));
+    }
+    ensure!(
+        !plans.is_empty() || !excluded.is_empty(),
+        "No bakeable geometry in scene"
+    );
+    let charts = density::prepare(&scene.parts, &plans, &cfg, job.density_only)?;
+    if job.density_only {
+        return Ok(());
+    }
+    let cache = atlas_cache::Cache::open(&job, &cfg, &scene, jobs.is_empty())?;
+    drop(input);
+    let atlas_count = plans.len();
+    let mut shadow_cache = raster::ShadowCache::default();
+    for (name, n, ids) in plans {
+        let ids = &ids;
         println!("Atlas '{name}' ({n}px): parts={}", ids.len());
-        atlas::pack(&mut scene.parts, ids)?;
-        let samples = raster::rasterize(&scene, ids, n, &cfg)?;
-        println!("  Rasterized {} occupied texels", samples.hits.len());
+        for &id in ids {
+            charts[id].apply(&mut scene.parts[id]);
+        }
+        let entry = cache
+            .as_ref()
+            .map(|c| c.entry(n, ids, &scene, &charts, &mut plates, &cfg))
+            .transpose()?;
+        if let Some(pngs) = entry.as_ref().and_then(|e| e.read()) {
+            output.atlas(
+                &job,
+                &cfg,
+                &name,
+                ids,
+                &mut scene.parts,
+                output::AtlasMaps::Png(pngs),
+            )?;
+            println!("  Atlas cache hit");
+            continue;
+        }
+        let samples = raster::rasterize(&scene, ids, n, &cfg, &mut shadow_cache)?;
+        println!("  Rasterized {} occupied texels", samples.len());
         let mut colors = shading::shade(&scene, ids, &samples, &cfg, &mut plates)?;
         decals::apply(&mut jobs, &scene, ids, &samples, &mut colors, &name)?;
         let maps = output::maps(samples, colors, cfg.text("team_mask", "none") != "none")?;
-        output.atlas(&job, &cfg, &name, ids, &mut scene.parts, maps)?;
-        atlas_count += 1;
+        let begin = output.encoded().len();
+        output.atlas(
+            &job,
+            &cfg,
+            &name,
+            ids,
+            &mut scene.parts,
+            output::AtlasMaps::Raw(maps),
+        )?;
+        if let Some(entry) = entry {
+            if let Err(e) = entry.save(&output.encoded()[begin..]) {
+                eprintln!("Cache write skipped: {e}");
+            }
+        }
     }
     for id in &excluded {
         output.exclude(&job, &cfg, dir, &mut scene.parts[*id])?;
     }
-    ensure!(
-        atlas_count + excluded.len() > 0,
-        "No bakeable geometry in scene"
-    );
     output.finish(&job, &cfg, &scene, &jobs)?;
     println!(
         "DONE in {:.3}s | atlases={atlas_count} | excluded={} | tris={triangles} | out={} bytes",

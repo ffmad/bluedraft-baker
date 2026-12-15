@@ -1,0 +1,66 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/pioneer-ddj-wego3/wego3_raw.glb",
+  "input_sha256": "171f51fc9725e1d851e6045669af095192fe4b842a5b967ef86a9e2bea738acb",
+  "photo": "../../../../bluedraft-companion/live/pioneer-ddj-wego3/refs/ref_user_photo.jpg",
+  "photo_sha256": "f59a5739ed8ddfe0a56130826f2718b74a3296d6a01f4a53211a5b8a992ec11a",
+  "direction": [
+    -0.85,
+    1.5,
+    0.32
+  ],
+  "zoom": 1.36,
+  "resolution": 512,
+  "rounds": 2,
+  "node": 21,
+  "material": "top_aluminum_plate",
+  "crop": [
+    390,
+    363,
+    136,
+    122
+  ],
+  "polygon": [
+    [
+      434,
+      427
+    ],
+    [
+      460,
+      409
+    ],
+    [
+      476,
+      398
+    ],
+    [
+      492,
+      387
+    ],
+    [
+      501,
+      382
+    ],
+    [
+      490,
+      442
+    ],
+    [
+      481,
+      462
+    ],
+    [
+      469,
+      465
+    ],
+    [
+      461,
+      458
+    ],
+    [
+      442,
+      450
+    ]
+  ]
+}

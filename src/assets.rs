@@ -36,8 +36,8 @@ pub struct Library<'a> {
 type Texture = Option<Arc<RgbImage>>;
 pub struct Plate {
     pub albedo: Texture,
-    normal: Texture,
-    orm: Texture,
+    pub(crate) normal: Texture,
+    pub(crate) orm: Texture,
     pub grain: bool,
     pub blend: f32,
     tile: f32,
@@ -144,63 +144,141 @@ impl<'a> Library<'a> {
     }
 }
 
-fn sample(im: &RgbImage, uv: Vec2) -> Vec3 {
-    let (w, h) = im.dimensions();
+#[inline]
+fn sample_coords(w: usize, h: usize, uv: Vec2) -> (usize, usize, usize, usize, f32, f32) {
     let p = (uv - uv.floor()) * Vec2::new(w as f32, h as f32);
-    let x = p.x as u32 % w;
-    let y = p.y as u32 % h;
+    let mut x = p.x as usize;
+    if x >= w {
+        x %= w;
+    }
+    let mut y = p.y as usize;
+    if y >= h {
+        y %= h;
+    }
+    let x1 = if x + 1 < w { x + 1 } else { 0 };
+    let y1 = if y + 1 < h { y + 1 } else { 0 };
     let t = p - p.floor();
-    let pixel = |a, b| Vec3::from_array(im.get_pixel(a, b).0.map(|v| v as f32 / 255.));
-    let row = |b| pixel(x, b).lerp(pixel((x + 1) % w, b), t.x);
-    row(y).lerp(row((y + 1) % h), t.y)
+    (x, y, x1, y1, t.x, t.y)
 }
+
+#[inline]
+fn sample(im: &RgbImage, uv: Vec2) -> Vec3 {
+    let w = im.width() as usize;
+    let h = im.height() as usize;
+    let (x, y, x1, y1, tx, ty) = sample_coords(w, h, uv);
+    let raw = im.as_raw();
+    let r0 = y * w;
+    let r1 = y1 * w;
+    let pixel = |idx3: usize| {
+        Vec3::new(
+            raw[idx3] as f32 / 255.,
+            raw[idx3 + 1] as f32 / 255.,
+            raw[idx3 + 2] as f32 / 255.,
+        )
+    };
+    let row0 = pixel((r0 + x) * 3).lerp(pixel((r0 + x1) * 3), tx);
+    let row1 = pixel((r1 + x) * 3).lerp(pixel((r1 + x1) * 3), tx);
+    row0.lerp(row1, ty)
+}
+
+#[inline]
+fn sample_g(im: &RgbImage, uv: Vec2) -> f32 {
+    let w = im.width() as usize;
+    let h = im.height() as usize;
+    let (x, y, x1, y1, tx, ty) = sample_coords(w, h, uv);
+    let raw = im.as_raw();
+    let r0 = y * w;
+    let r1 = y1 * w;
+    let g00 = raw[(r0 + x) * 3 + 1] as f32 / 255.;
+    let g10 = raw[(r0 + x1) * 3 + 1] as f32 / 255.;
+    let g01 = raw[(r1 + x) * 3 + 1] as f32 / 255.;
+    let g11 = raw[(r1 + x1) * 3 + 1] as f32 / 255.;
+    let row0 = g00 + (g10 - g00) * tx;
+    let row1 = g01 + (g11 - g01) * tx;
+    row0 + (row1 - row0) * ty
+}
+
 pub fn luminance(c: Vec3) -> f32 {
     c.dot(Vec3::new(0.2126, 0.7152, 0.0722))
 }
 impl Plate {
-    fn tri(&self, h: &Hit, im: &RgbImage, normal: bool) -> Vec3 {
-        let p = h.p / self.tile;
-        let w = h.n * h.n;
+    #[inline]
+    fn tri_basis(&self, pos: Vec3, nrm: Vec3) -> ([Vec2; 3], Vec3) {
+        let p = pos / self.tile;
+        let w = nrm * nrm;
         let w = w * w;
         let w = w / w.element_sum().max(1e-6);
+        (
+            [
+                Vec2::new(p.z, p.y),
+                Vec2::new(p.x, p.z),
+                Vec2::new(p.x, p.y),
+            ],
+            w,
+        )
+    }
+    #[inline]
+    fn tri_rgb(uvs: [Vec2; 3], w: Vec3, im: &RgbImage) -> Vec3 {
         let mut color = Vec3::ZERO;
-        for (axis, uv) in [
-            Vec2::new(p.z, p.y),
-            Vec2::new(p.x, p.z),
-            Vec2::new(p.x, p.y),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if w[axis] == 0. {
+        for axis in 0..3 {
+            let wa = w[axis];
+            if wa == 0. {
                 continue;
             }
-            let s = sample(im, uv);
-            color += w[axis]
-                * if !normal {
-                    s
-                } else {
-                    let v = s * 2. - Vec3::ONE;
-                    match axis {
-                        0 => Vec3::new(0., v.y, v.x),
-                        1 => Vec3::new(v.x, 0., v.y),
-                        _ => Vec3::new(v.x, v.y, 0.),
-                    }
+            color += wa * sample(im, uvs[axis]);
+        }
+        color
+    }
+    #[inline]
+    fn tri_g(uvs: [Vec2; 3], w: Vec3, im: &RgbImage) -> f32 {
+        let mut g = 0.0f32;
+        for axis in 0..3 {
+            let wa = w[axis];
+            if wa == 0. {
+                continue;
+            }
+            g += wa * sample_g(im, uvs[axis]);
+        }
+        g
+    }
+    #[inline]
+    fn tri_normal(uvs: [Vec2; 3], w: Vec3, im: &RgbImage) -> Vec3 {
+        let mut color = Vec3::ZERO;
+        for axis in 0..3 {
+            let wa = w[axis];
+            if wa == 0. {
+                continue;
+            }
+            let v = sample(im, uvs[axis]) * 2. - Vec3::ONE;
+            color += wa
+                * match axis {
+                    0 => Vec3::new(0., v.y, v.x),
+                    1 => Vec3::new(v.x, 0., v.y),
+                    _ => Vec3::new(v.x, v.y, 0.),
                 };
         }
         color
     }
-    pub fn base(&self, h: &Hit) -> Option<Vec3> {
-        self.albedo.as_ref().map(|im| self.tri(h, im, false))
+    #[inline]
+    pub fn base_pn(&self, pos: Vec3, nrm: Vec3) -> Option<Vec3> {
+        let im = self.albedo.as_ref()?;
+        let (uvs, w) = self.tri_basis(pos, nrm);
+        Some(Self::tri_rgb(uvs, w, im))
     }
-    pub fn slopes(&self, h: &Hit, r: &mut f32) -> Vec2 {
+    #[inline]
+    pub fn sample_all(&self, h: &Hit, rough: &mut f32) -> (Option<Vec3>, Vec2) {
+        let (uvs, w) = self.tri_basis(h.p, h.n);
+        let albedo = self.albedo.as_ref().map(|im| Self::tri_rgb(uvs, w, im));
         if let Some(orm) = &self.orm {
-            *r = (*r * (1. - self.rough_blend) + self.rough_blend * self.tri(h, orm, false).y)
-                .clamp(0.06, 0.96);
+            *rough = (*rough * (1. - self.rough_blend)
+                + self.rough_blend * Self::tri_g(uvs, w, orm))
+            .clamp(0.06, 0.96);
         }
-        self.normal
+        let slope = self
+            .normal
             .as_ref()
-            .map(|im| h.project(self.tri(h, im, true) * self.normal_scale))
-            .unwrap_or(Vec2::ZERO)
+            .map(|im| h.project(Self::tri_normal(uvs, w, im) * self.normal_scale))
+            .unwrap_or(Vec2::ZERO);
+        (albedo, slope)
     }
 }

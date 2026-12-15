@@ -9,6 +9,7 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use glam::{Vec2, Vec3, Vec4};
 use image::RgbaImage;
+use rayon::prelude::*;
 use serde_json::{json, Value as V};
 use std::path::{Path, PathBuf};
 
@@ -50,14 +51,6 @@ impl Decal {
     }
     fn project(&self, p: Vec3) -> Vec2 {
         Vec2::new(p.dot(self.right), -p.dot(self.up)) / self.size
-    }
-    fn candidate(&self, h: &Hit) -> Option<Vec2> {
-        let v = h.p - self.origin;
-        if h.n.dot(self.n) <= self.min_dot || v.dot(self.n).abs() > self.depth {
-            return None;
-        }
-        let d = self.project(v);
-        (d.abs().max_element() <= 0.52).then(|| d + Vec2::splat(0.5))
     }
 }
 pub fn load(scene: &Scene, cfg: &V, dir: &Path) -> Result<Vec<Decal>> {
@@ -234,27 +227,58 @@ pub fn split(parts: Vec<Part>, jobs: &[Decal], diag: f32, boost: f32) -> Vec<Par
     out
 }
 
-// Premultiply before bilinear interpolation to avoid dark transparent fringes.
-fn sample(img: &RgbaImage, uv: Vec2) -> Vec4 {
-    let (w, h) = img.dimensions();
-    let p = uv.clamp(Vec2::ZERO, Vec2::ONE) * Vec2::new((w - 1) as f32, (h - 1) as f32);
-    let x = p.x as u32;
-    let y = p.y as u32;
-    let t = p - p.floor();
-    let px = |a, b| {
-        let c = Vec4::from_array(img.get_pixel(a, b).0.map(|x| x as f32 / 255.));
-        (c.truncate() * c.w).extend(c.w)
-    };
-    let row = |j| px(x, j).lerp(px((x + 1).min(w - 1), j), t.x);
-    row(y).lerp(row((y + 1).min(h - 1)), t.y)
+struct PremulImage {
+    w: usize,
+    h: usize,
+    pixels: Vec<Vec4>,
 }
-fn ssaa(im: &RgbaImage, uv: Vec2, dx: Vec2, dy: Vec2) -> Vec4 {
+impl PremulImage {
+    fn from_rgba(img: &RgbaImage) -> Self {
+        let (w, h) = img.dimensions();
+        let raw = img.as_raw();
+        let pixels = raw
+            .par_chunks_exact(4)
+            .map(|p| {
+                let c = Vec4::new(
+                    p[0] as f32 / 255.,
+                    p[1] as f32 / 255.,
+                    p[2] as f32 / 255.,
+                    p[3] as f32 / 255.,
+                );
+                (c.truncate() * c.w).extend(c.w)
+            })
+            .collect();
+        Self {
+            w: w as usize,
+            h: h as usize,
+            pixels,
+        }
+    }
+    #[inline]
+    fn sample(&self, uv: Vec2) -> Vec4 {
+        let w = self.w;
+        let h = self.h;
+        let p = uv.clamp(Vec2::ZERO, Vec2::ONE) * Vec2::new((w - 1) as f32, (h - 1) as f32);
+        let x = p.x as usize;
+        let y = p.y as usize;
+        let x1 = (x + 1).min(w - 1);
+        let y1 = (y + 1).min(h - 1);
+        let tx = p.x - p.x.floor();
+        let ty = p.y - p.y.floor();
+        let r0 = y * w;
+        let r1 = y1 * w;
+        let top = self.pixels[r0 + x].lerp(self.pixels[r0 + x1], tx);
+        let bot = self.pixels[r1 + x].lerp(self.pixels[r1 + x1], tx);
+        top.lerp(bot, ty)
+    }
+}
+fn ssaa(im: &PremulImage, uv: Vec2, dx: Vec2, dy: Vec2) -> Vec4 {
     let mut sum = Vec4::ZERO;
     for y in [-0.375, -0.125, 0.125, 0.375] {
         for x in [-0.375, -0.125, 0.125, 0.375] {
             let p = uv + dx * x + dy * y;
             if p.min_element() >= 0. && p.max_element() <= 1. {
-                sum += sample(im, p);
+                sum += im.sample(p);
             }
         }
     }
@@ -272,8 +296,8 @@ fn gradient(s: &Samples, h: &Hit, axis: usize) -> Option<Vec3> {
         if k == EMPTY {
             return None;
         }
-        let g = &s.hits[k as usize];
-        (g.part == h.part).then_some(g.p)
+        let ki = k as usize;
+        (s.cold[ki].part == h.part).then_some(s.hot[ki].p)
     };
     let lo = if !(pos / step).is_multiple_of(s.width) {
         neighbor(pos - step)
@@ -309,7 +333,7 @@ fn median(d: &[Vec3]) -> Vec3 {
 }
 fn blend(
     job: &Decal,
-    img: &RgbaImage,
+    img: &PremulImage,
     h: &Hit,
     color: &mut Color,
     uv: Vec2,
@@ -331,9 +355,9 @@ fn blend(
     let slope = if job.foil {
         color.rough += (0.28 + 0.08 * color.fine - color.rough) * a;
         color.metal += (0.14 - color.metal) * a;
-        let du = Vec2::X * (1.5 / img.width() as f32);
-        let dv = Vec2::Y * (1.5 / img.height() as f32);
-        let grad = |d| sample(img, uv - d).w - sample(img, uv + d).w;
+        let du = Vec2::X * (1.5 / img.w as f32);
+        let dv = Vec2::Y * (1.5 / img.h as f32);
+        let grad = |d| img.sample(uv - d).w - img.sample(uv + d).w;
         let lip = h.project((grad(du) * job.right - grad(dv) * job.up) * 0.55);
         let crinkle = (Vec2::new(color.med, color.fine) - Vec2::splat(0.5)) * (0.06 * a);
         (bump * (1. - 0.75 * a) + lip + crinkle).clamp(Vec2::splat(-0.75), Vec2::splat(0.75))
@@ -353,23 +377,52 @@ pub fn apply(
     colors: &mut [Color],
     atlas: &str,
 ) -> Result<()> {
-    for job in jobs {
-        let mut allowed = vec![false; scene.parts.len()];
-        for &id in ids {
-            allowed[id] = job.matches(&scene.parts[id]);
-        }
-        if !allowed.contains(&true) {
-            continue;
-        }
-        let img = image::open(&job.file)
-            .with_context(|| format!("Loading decal {:?}", job.file))?
-            .into_rgba8();
-        let candidates: Vec<_> = s
-            .hits
-            .iter()
-            .enumerate()
-            .filter(|(_, h)| allowed[h.part])
-            .filter_map(|(i, h)| job.candidate(h).map(|uv| (i, uv)))
+    // Identify matching decals for this atlas and decode + premultiply their images in parallel.
+    let active_jobs: Vec<(usize, Vec<bool>)> = jobs
+        .iter()
+        .enumerate()
+        .filter_map(|(ji, job)| {
+            let mut allowed = vec![false; scene.parts.len()];
+            for &id in ids {
+                allowed[id] = job.matches(&scene.parts[id]);
+            }
+            allowed.contains(&true).then_some((ji, allowed))
+        })
+        .collect();
+    if active_jobs.is_empty() {
+        return Ok(());
+    }
+    let loaded: Vec<Result<PremulImage>> = active_jobs
+        .par_iter()
+        .map(|(ji, _)| {
+            let img = image::open(&jobs[*ji].file)
+                .with_context(|| format!("Loading decal {:?}", jobs[*ji].file))?
+                .into_rgba8();
+            Ok(PremulImage::from_rgba(&img))
+        })
+        .collect();
+    let mut images = Vec::with_capacity(loaded.len());
+    for res in loaded {
+        images.push(res?);
+    }
+
+    for ((ji, allowed), img) in active_jobs.into_iter().zip(images) {
+        let job = &mut jobs[ji];
+        // Parallel candidate discovery preserves ascending texel index order (`collect` on IndexedParallelIterator).
+        let candidates: Vec<(usize, Vec2)> = (0..s.len())
+            .into_par_iter()
+            .filter_map(|i| {
+                if !allowed[s.cold[i].part] {
+                    return None;
+                }
+                let h_ao = s.hot[i];
+                let v = h_ao.p - job.origin;
+                if h_ao.n.dot(job.n) <= job.min_dot || v.dot(job.n).abs() > job.depth {
+                    return None;
+                }
+                let d = job.project(v);
+                (d.abs().max_element() <= 0.52).then(|| (i, d + Vec2::splat(0.5)))
+            })
             .collect();
         if candidates.is_empty() {
             continue;
@@ -377,9 +430,12 @@ pub fn apply(
         let mut fallback = [Vec3::ZERO; 2];
         let mut step = 0.;
         for (axis, missing) in fallback.iter_mut().enumerate() {
-            let good: Vec<_> = candidates
-                .iter()
-                .filter_map(|&(i, _)| gradient(s, &s.hits[i], axis))
+            let good: Vec<Vec3> = candidates
+                .par_iter()
+                .filter_map(|&(i, _)| {
+                    let h = s.hit(i);
+                    gradient(s, &h, axis)
+                })
                 .collect();
             if good.len() < candidates.len() {
                 *missing = median(&good);
@@ -387,20 +443,42 @@ pub fn apply(
             step += if good.is_empty() {
                 0.00005
             } else {
-                good.iter().map(|v| v.length() as f64).sum::<f64>() * 0.5 / good.len() as f64
+                const CHUNK: usize = 8192;
+                let partial: Vec<f64> = good
+                    .par_chunks(CHUNK)
+                    .map(|ch| ch.iter().map(|v| v.length() as f64).sum::<f64>())
+                    .collect();
+                partial.into_iter().sum::<f64>() * 0.5 / good.len() as f64
             };
         }
         if step > 1e-7 {
             job.density = Some(0.001 / step);
         }
-        let mut active = 0;
-        for (i, uv) in candidates {
-            let h = &s.hits[i];
-            let d = |axis| job.project(gradient(s, h, axis).unwrap_or(fallback[axis]));
-            if blend(job, &img, h, &mut colors[i], uv, d(0), d(1)) {
-                active += 1;
-            }
-        }
+        // Safe chunk-parallel blending: `candidates` is strictly sorted by texel index `i`.
+        const COLOR_CHUNK: usize = 16384;
+        let job_ref: &Decal = &*job;
+        let active: usize = colors
+            .par_chunks_mut(COLOR_CHUNK)
+            .enumerate()
+            .map(|(ci, chunk)| {
+                let lo = ci * COLOR_CHUNK;
+                let hi = lo + chunk.len();
+                let mut pos = candidates.partition_point(|&(i, _)| i < lo);
+                let mut local = 0usize;
+                while pos < candidates.len() && candidates[pos].0 < hi {
+                    let (i, uv) = candidates[pos];
+                    let h = s.hit(i);
+                    let d = |axis| {
+                        job_ref.project(gradient(s, &h, axis).unwrap_or(fallback[axis]))
+                    };
+                    if blend(job_ref, &img, &h, &mut chunk[i - lo], uv, d(0), d(1)) {
+                        local += 1;
+                    }
+                    pos += 1;
+                }
+                local
+            })
+            .sum();
         println!(
             "  [{atlas}] {}: {active} texels at {:.2} px/mm",
             job.name,

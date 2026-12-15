@@ -1,0 +1,102 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "honey-oak",
+  "math": "portable-v1",
+  "tile_mm": 420,
+  "seed": 133,
+  "resolution": 1024,
+  "base": {
+    "albedo": "#d3a776",
+    "roughness": 0.398,
+    "metallic": 0
+  },
+  "timber": {
+    "cut": "mixed",
+    "boards": 3,
+    "ring_mm": 3.82,
+    "figure_mm": 17.2,
+    "pore_mm": 0.32,
+    "knot_mm": 8.4,
+    "along_v": false
+  },
+  "layers": [
+    {
+      "id": "ground",
+      "albedo": "#89431d",
+      "roughness": 0.45,
+      "opacity": 0.88,
+      "relief_mm": 0.0014,
+      "field": {
+        "kind": "timber",
+        "channel": "ground"
+      }
+    },
+    {
+      "id": "latewood",
+      "albedo": "#7d431e",
+      "roughness": 0.35,
+      "opacity": 0.66,
+      "relief_mm": 0.008,
+      "field": {
+        "kind": "timber",
+        "channel": "latewood"
+      }
+    },
+    {
+      "id": "ray",
+      "albedo": "#ffe0a8",
+      "roughness": 0.3,
+      "opacity": 0.59,
+      "relief_mm": 0.003,
+      "field": {
+        "kind": "timber",
+        "channel": "ray"
+      }
+    },
+    {
+      "id": "fibre",
+      "albedo": "#7f4020",
+      "roughness": 0.51,
+      "opacity": 0.39,
+      "relief_mm": 0.009,
+      "field": {
+        "kind": "timber",
+        "channel": "fibre"
+      }
+    },
+    {
+      "id": "pores",
+      "albedo": "#452312",
+      "roughness": 0.72,
+      "opacity": 0.67,
+      "relief_mm": -0.091,
+      "field": {
+        "kind": "timber",
+        "channel": "pores"
+      }
+    },
+    {
+      "id": "knot",
+      "albedo": "#552d17",
+      "roughness": 0.55,
+      "opacity": 0.83,
+      "relief_mm": -0.025,
+      "field": {
+        "kind": "timber",
+        "channel": "knot"
+      }
+    },
+    {
+      "id": "join",
+      "albedo": "#6b3419",
+      "roughness": 0.78,
+      "opacity": 0.87,
+      "relief_mm": -0.13,
+      "field": {
+        "kind": "timber",
+        "channel": "join"
+      }
+    }
+  ]
+}

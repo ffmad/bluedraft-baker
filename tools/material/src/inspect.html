@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Surface · BlueDraft</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+ <svg aria-hidden="true" viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+ <path d="m14 1 12 7-12 7L2 8Zm0 14v12L2 20V8m24 0v12l-7 4v-6l-5 3M8 4.5l12 7"/></svg>
+ <b>BlueDraft</b> <span>Surface</span>
+ </div>
+ <div class="actions">
+  <button id="reset" disabled>Reset</button><button id="save" class="primary" disabled>Save recipe</button>
+ </div>
+</header>
+<div id="loading" role="status">Reading the embedded maps…</div>
+<noscript>Enable JavaScript to view the surface.</noscript>
+<main hidden>
+ <section class="summary">
+  <div><h1 id="name"></h1><div id="summary" class="meta"></div></div>
+  <div class="statusline"><div class="badge" id="badge" role="status"></div><button id="pin" class="small" aria-pressed="false">Edit layers</button></div>
+ </section>
+ <div class="layout">
+ <section class="review">
+  <div class="modes" role="group" aria-label="Channel" id="modes"></div>
+  <div class="viewport">
+   <canvas id="view" aria-label="Material preview. Move the light by dragging or using the arrow keys" tabindex="0"></canvas>
+   <div id="line" hidden></div>
+   <div id="shapes" class="shapes" role="group" aria-label="Projection">
+    <button data-shape="orb" aria-pressed="true">Sphere</button>
+    <button data-shape="flat" aria-pressed="false">Tile</button>
+    <button data-shape="repeat" aria-pressed="false">3 × 3</button>
+    <button data-shape="relief" aria-pressed="false" title="Oblique height field">Depth</button>
+   </div>
+   <span class="hint" id="hint">Drag to light</span>
+   <button class="small" id="light" title="Reset light direction">Reset light</button>
+  </div>
+  <div id="depth-control" hidden>
+    <label>Zoom <select id="depth-zoom"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label>
+    <label>Height <select id="depth-scale"><option value="0">Flat</option><option value="1" selected>Actual</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="40">40×</option></select></label>
+    <label>Angle <input id="elevation" type="range" min="12" max="88" value="28" step="1" aria-label="Elevation above the tile in degrees"><output id="tilt"></output></label>
+    <label><input type="checkbox" id="depth-shadows" checked> Shadows</label>
+    <button class="small" id="depth-reset">Reset view</button>
+  </div>
+  <div class="profile">
+   <div class="row"><h2>Relief profile</h2><output id="span"></output></div>
+   <div class="profile-grid">
+    <div class="axis"><span id="hi"></span><span id="lo"></span></div>
+    <canvas id="trace" aria-label="Height across the selected row"></canvas>
+   </div>
+   <label class="controller">Row <input type="range" min="0" step="1" id="row" aria-label="Profile row"><output id="rowmm"></output></label>
+   <div class="row note"><span id="point">Move over the profile to measure a point</span><span>Vertical scale fitted</span></div>
+  </div>
+ </section>
+ <aside>
+  <div class="row title"><h2>Layer stack</h2><div class="actions"><button id="solo" aria-pressed="false" title="View only the selected layer and its mask">Solo</button><button id="restore" title="Re-enable layers">All on</button></div></div>
+  <div class="stack" id="stack" aria-label="Layers, final coat first"></div>
+  <section class="editor">
+   <div class="row"><h2 id="selected"></h2><button id="mask" class="small">View mask</button></div>
+   <div class="meta" id="spec"></div>
+   <div id="props"></div>
+   <p id="layerInfo" class="note"></p>
+  </section>
+ </aside>
+ </div>
+ <details id="qa">
+  <summary>Source checks <span id="qa-result"></span></summary>
+  <p id="qa-input"></p>
+  <ul id="qa-notes"></ul>
+  <div id="qa-metrics"></div>
+  <h2>Tile edges</h2>
+  <p>Average change between adjacent pixels across each join, compared with the same step inside the tile. Values use an 8-bit scale. Look at 3 × 3 to judge the pattern by eye.</p>
+  <table><thead><tr><th scope="col">Map</th><th scope="col">U join</th><th scope="col">Inside</th><th scope="col">V join</th><th scope="col">Inside</th></tr></thead><tbody id="qa-edges"></tbody></table>
+  <button id="qa-save" class="small">Save source report</button>
+ </details>
+ <details>
+  <summary>About this preview and exported recipes</summary>
+  <p>Verified source maps are shown at the preview resolution. The adjustable studio light and sphere are illustrative. Use Tile for flat maps. Height shows the measured surface, with the vertical range fitted to the chart. This measurement does not represent thickness.</p>
+  <p>Depth projects the preview height field from an oblique view. Drag or use arrow keys to orbit. Shift-drag moves the light. Actual preserves the height ratio in the source maps. Other height settings magnify or flatten the result for inspection. An eight-direction horizon estimate adds contact shading to the preview only. The field wraps and hides its own valleys. Undercuts and off-surface occluders require geometry. Controls affect this preview only.</p>
+  <p>Changing a layer uses a quick approximation from independently sampled fields. Turning a layer off sets its coverage to zero, including its contribution to later masks. Solo isolates its appearance and keeps its mask inputs. Save recipe includes edits and layer switches. Solo, light direction and view controls are temporary.</p>
+  <p>Run this from the tool directory with your saved JSON in place of recipe.json. Use a fresh output directory for each variation.</p>
+  <code id="command"></code>
+  <p class="meta" id="digest"></p>
+ </details>
+</main>
+<script type="application/json" id="bundle">/* DATA */</script>
+<script>/* WEATHER */</script>
+<script>/* DEPTH */</script>
+<script>/* STUDIO */</script>
+<script>/* INSPECTOR */</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/ficus-audrey/baked.glb",
+  "photo": "../../../../bluedraft-companion/live/ficus-audrey/refs/ref_top34.jpg",
+  "input_sha256": "3205206f52271f31403073224bd1a024201e8e34e1e910167b9b795545be4863",
+  "photo_sha256": "b9c89e434086b16cb8e2742e8f6c28c866e71bee2fe48d4ff018ee4ee003a6bc",
+  "node": 5,
+  "material": "ficus_audrey_foliage",
+  "crop": [
+    238,
+    427,
+    140,
+    186
+  ],
+  "polygon": [
+    [
+      296,
+      452
+    ],
+    [
+      327,
+      458
+    ],
+    [
+      349,
+      494
+    ],
+    [
+      353,
+      539
+    ],
+    [
+      341,
+      577
+    ],
+    [
+      320,
+      589
+    ],
+    [
+      296,
+      582
+    ],
+    [
+      264,
+      540
+    ],
+    [
+      261,
+      492
+    ],
+    [
+      272,
+      470
+    ]
+  ],
+  "rounds": 1,
+  "resolution": 256,
+  "direction": [
+    0.6,
+    0.6,
+    1.2
+  ],
+  "zoom": 1.35
+}

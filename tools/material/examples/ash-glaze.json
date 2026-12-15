@@ -1,0 +1,113 @@
+{
+  "format": "bluedraft.material-recipe",
+  "version": 1,
+  "name": "ash-glaze",
+  "tile_mm": 48,
+  "seed": 98201,
+  "resolution": 1024,
+  "base": {
+    "albedo": "#988778",
+    "roughness": 0.174
+  },
+  "layers": [
+    {
+      "id": "kiln",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 24,
+        "octaves": 4,
+        "low": 0.13,
+        "high": 0.87
+      },
+      "albedo": "#b39c83",
+      "roughness": 0.15,
+      "opacity": 0.23,
+      "relief_mm": 0.004
+    },
+    {
+      "id": "throwing",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 2,
+        "octaves": 4,
+        "low": 0.2,
+        "high": 0.81,
+        "elongation": [
+          18,
+          1
+        ]
+      },
+      "albedo": "#857061",
+      "roughness": 0.184,
+      "opacity": 0.12,
+      "relief_mm": 0.004
+    },
+    {
+      "id": "milk",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 7,
+        "octaves": 4,
+        "low": 0.29,
+        "high": 0.8
+      },
+      "albedo": "#b5a699",
+      "roughness": 0.128,
+      "opacity": 0.095,
+      "relief_mm": 0.001
+    },
+    {
+      "id": "iron",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 2.85,
+        "diameter_mm": 0.32,
+        "aspect": 0.77
+      },
+      "albedo": "#533523",
+      "roughness": 0.24,
+      "opacity": 0.6,
+      "relief_mm": -0.004
+    },
+    {
+      "id": "crystals",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 0.9,
+        "diameter_mm": 0.2,
+        "aspect": 0.82
+      },
+      "albedo": "#e0d1bd",
+      "roughness": 0.22,
+      "opacity": 0.11,
+      "relief_mm": 0.002
+    },
+    {
+      "id": "peel",
+      "field": {
+        "kind": "noise",
+        "scale_mm": 0.78,
+        "octaves": 3,
+        "low": 0.05,
+        "high": 0.95
+      },
+      "albedo": null,
+      "roughness": 0.23,
+      "opacity": 0.3,
+      "relief_mm": 0.006
+    },
+    {
+      "id": "pinholes",
+      "field": {
+        "kind": "scatter",
+        "spacing_mm": 6.5,
+        "diameter_mm": 0.38,
+        "aspect": 1
+      },
+      "albedo": "#695142",
+      "roughness": 0.305,
+      "opacity": 0.43,
+      "relief_mm": -0.015
+    }
+  ]
+}

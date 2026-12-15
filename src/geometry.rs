@@ -4,10 +4,7 @@ use crate::{atlas, config::Options, shading::Style};
 use anyhow::{ensure, Context, Result};
 use glam::{DMat4, DQuat, DVec3, Vec2, Vec3, Vec4};
 use serde_json::{json, Value as V};
-use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
-};
+use std::collections::{HashMap, HashSet};
 #[derive(Clone, Copy, Default)]
 pub struct Vertex {
     pub p: Vec3,
@@ -298,9 +295,8 @@ fn extract(prim: &gltf::Primitive<'_>, blob: &[u8], world: DMat4) -> Result<Mesh
     }
     Ok(mesh)
 }
-pub fn load(path: &Path, cfg: &V) -> Result<Scene> {
-    let bytes = std::fs::read(path).with_context(|| format!("Reading {path:?}"))?;
-    let glb = gltf::binary::Glb::from_slice(&bytes)?;
+pub fn load(bytes: &[u8], cfg: &V) -> Result<Scene> {
+    let glb = gltf::binary::Glb::from_slice(bytes)?;
     let raw: V = serde_json::from_slice(&glb.json)?;
     let blob = glb.bin.context("Missing GLB binary chunk")?;
     ensure!(

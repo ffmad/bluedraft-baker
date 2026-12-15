@@ -1,0 +1,93 @@
+<!doctype html>
+<!-- BlueDraft Material Lab | AGPL-3.0-only. Source in bluedraft-baker/tools/material, including web/build.mjs. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<title>BlueDraft · Material Lab</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<svg aria-hidden="true" style="display:none"><defs>
+<symbol id="cubeicon" viewBox="0 0 28 28"><path d="M14 1 26 7.7v12.6L14 27 2 20.3V7.7ZM2 7.7l12 6.6 12-6.6M14 14.3V27M8 4.4l12 6.7v5.4M8 23.6V16l6 3.4"/></symbol>
+<symbol id="undoicon" viewBox="0 0 20 20"><path d="M7 3 2.5 7.5 7 12m-4.5-4.5H13a4.5 4.5 0 0 1 0 9H8"/></symbol>
+<symbol id="downloadicon" viewBox="0 0 20 20"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></symbol>
+<symbol id="openicon" viewBox="0 0 20 20"><path d="M2 15V4h5l2 2h7v3M2 16l2-7h14l-2 7Z"/></symbol>
+<symbol id="compareicon" viewBox="0 0 20 20"><path d="M10 1v18M7 4H3v12h4M13 4h4v12h-4"/></symbol>
+<symbol id="diceicon" viewBox="0 0 20 20"><rect x="2" y="2" height="16" width="16" rx="3"/><path d="M6 6h.4M14 14h-.4M10 10h.4" stroke-width="2.5"/></symbol>
+</defs></svg>
+<header>
+ <div class="brand"><svg aria-hidden="true"><use href="#cubeicon"/></svg>BlueDraft<span>Material Lab</span></div>
+ <span id="offline" class="quiet">Offline · Rust</span>
+ <nav aria-label="File">
+  <button id="open" title="Open a JSON recipe" aria-label="Open a JSON recipe"><svg><use href="#openicon"/></svg><span>Open</span></button>
+  <input type="file" id="upload" accept=".json,application/json" hidden>
+  <button id="save" title="Save editable recipe JSON" aria-label="Save recipe"><svg><use href="#downloadicon"/></svg><span>Recipe</span></button>
+  <button class="primary" id="export">Bake maps</button>
+ </nav>
+</header>
+<main>
+ <section class="display">
+  <div class="caption">
+   <div><h1 id="title">Material Lab</h1><div id="dimensions" class="quiet"></div></div>
+   <div class="history">
+    <button id="undo" aria-label="Undo" title="Undo"><svg><use href="#undoicon"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo"><svg style="transform:scaleX(-1)"><use href="#undoicon"/></svg></button>
+    <button id="compare" aria-pressed="false" title="Compare to the starting recipe" aria-label="Compare to the starting recipe"><svg><use href="#compareicon"/></svg><span>Compare</span></button>
+   </div>
+  </div>
+  <div class="canvasbox" id="canvasbox">
+    <canvas id="view" tabindex="0" aria-label="Material preview. Drag or use arrow keys to relight or turn."></canvas>
+    <div class="floating" id="modes"><button data-mode="orb">Sphere</button><button data-mode="plane">Tile</button><button data-mode="repeat">3 × 3</button><button data-mode="relief">Depth</button></div>
+    <button id="recenter" class="floating" title="Reset light and camera" aria-label="Reset light and camera">↺</button>
+    <div class="floating" id="scale"><span id="measure"></span></div>
+    <div class="floating" id="hint">Drag to light</div>
+    <div id="divider" hidden><span>Original</span><span>Current</span></div>
+    <input type="range" hidden id="wipe" min="0" max="100" value="50" aria-label="Comparison position">
+    <div id="busy" role="status">Starting local engine…</div>
+  </div>
+  <div class="switches">
+    <select id="mode" aria-label="Map">
+     <option value="lit">Studio light</option><option value="albedo">Base colour</option>
+     <option value="normal">Normal</option><option value="roughness">Roughness</option><option value="metallic">Metallic</option>
+     <option value="height">Height</option><option value="mask">Layer mask</option>
+    </select>
+    <select id="zoom" aria-label="Zoom or height scale"></select>
+    <select id="quality" aria-label="Preview resolution"><option value="160">160 px</option><option value="320">320 px</option><option value="512" selected>512 px</option></select>
+    <button id="edit">Edit</button><button id="done">Done</button><output id="timing" class="quiet"></output>
+  </div>
+  <div class="shelf">
+   <div class="row"><h2>Materials</h2><span id="previewstatus" class="quiet">Local recipes</span></div>
+   <div id="library" aria-label="Preset materials"></div>
+  </div>
+ </section>
+ <aside>
+  <div id="tabs" class="tabs"><button data-tab="stack">Layers</button><button data-tab="settings">Surface</button><button data-tab="source">Recipe</button></div>
+  <div class="section" id="stack">
+   <div class="row pad"><label for="newkind">Layer stack <span id="count"></span></label><select id="newkind" aria-label="New layer kind"></select><button id="add" aria-label="Add layer">+</button></div>
+   <div id="list" aria-label="Layer stack in reverse paint order"></div>
+   <div id="properties"></div>
+  </div>
+  <div class="section" id="settings" hidden></div>
+  <div class="section source" id="source" hidden>
+   <div class="row"><h2>Recipe JSON</h2><button id="discard" hidden>Discard</button><button id="apply">Apply JSON</button></div>
+   <p class="quiet">Apply to validate and preview edits. Undo restores the previous recipe.</p>
+   <textarea id="json" spellcheck="false" aria-label="Recipe source" autocomplete="off"></textarea>
+  </div>
+  <div id="problem" hidden role="alert"></div>
+ </aside>
+</main>
+<dialog id="sheet" aria-labelledby="export-title">
+ <div class="row"><h2 id="export-title">Bake material</h2><button id="close" aria-label="Close">×</button></div>
+ <div id="export-name"></div>
+ <label>Tile resolution<select id="pixels"><option>128</option><option>256</option><option selected>512</option><option>1024</option></select></label>
+ <label>Samples per pixel<select id="samples"><option value="1">1</option><option value="4">4</option><option value="16">16</option></select></label>
+ <p class="quiet" id="summary"></p>
+ <p class="quiet">The ZIP contains standard colour, normal, height, roughness and ORM maps, coverage masks, the editable recipe and a hashed manifest. For larger exports, save the recipe and use the native CLI.</p>
+ <div id="export-status" role="status"></div>
+ <div class="row"><button id="cancel">Cancel</button><button id="bake" class="primary">Bake ZIP</button><a id="download" download hidden class="primary">Save ZIP</a></div>
+</dialog>
+<noscript>JavaScript and WebAssembly are required to render materials.</noscript>
+<script type="application/json" id="bundle">/* DATA */</script><script>/* APP */</script>
+</body></html>

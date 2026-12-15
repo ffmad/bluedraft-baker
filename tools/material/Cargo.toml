@@ -1,0 +1,30 @@
+[package]
+name = "bluedraft-material"
+version = "0.1.0"
+description = "Deterministic, layered, physical-scale material tiles for BlueDraft Baker"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+anyhow = "1"
+libm = { version = "=0.2.16", default-features = false }
+glam = "0.30"
+gltf = { version = "1.4", default-features = false, features = ["utils"] }
+base64 = "0.22"
+flate2 = "1"
+png = "0.18"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+clap = { version = "4", features = ["derive"] }
+
+[profile.release]
+strip = "symbols"
+debug = false
+incremental = false
+
+[profile.dev]
+debug = 0
+incremental = false

@@ -112,3 +112,19 @@ The [CLI tests](tests/cli.rs) run the executable in temporary directories with a
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE)
+
+### Predict atlas density
+
+Set `"max_density_ratio": 2.5` in a recipe to opt into a pre-raster check. The planner groups parts by the output layer, split name and atlas, and divides occupied UV pixel area by world-space surface area before taking the square root. An over-budget plan gets one automatic repack weighted by UV occupancy, keeping the same atlas sizes and material emphasis. A second failure stops before shading. Independent or excluded materials and non-atlased geometry still need final GLB verification. Existing recipes without this key retain their packing.
+
+```sh
+bluedraft-baker bake --in raw.glb --config bake_config.json --out baked.glb --density-only
+```
+
+This prints a JSON line per attempted layout including the extreme primitives, pixels per metre and ratio. The required output path is left untouched.
+
+### Iterating on several atlases
+
+Use `bluedraft-baker bake --in raw.glb --config bake_config.json --no-webp --atlas-cache /path/to/private-cache --out baked.glb`. A parent build can also set `BLUEDRAFT_BAKER_CACHE` to an absolute directory. Leave it unset for a one-off build. The first bake does extra work to populate that directory. Removing it only costs the next bake time.
+
+The cache stores encoded PNG sets for a trusted local project. Keep this directory outside your project and out of shared archives. The key includes all geometry (including other layers that can cast shadows), the baker executable, global settings, UV charts, resolved styles and decoded plate pixels. The compiler checks layout and density on each run. Corruption causes a fresh bake. Decals, WebP, dual exports and QA images bypass this cache.

@@ -1,0 +1,204 @@
+{
+  "format": "bluedraft.material-family",
+  "version": 1,
+  "name": "Pebbled grain",
+  "guide": "Choose the cell size, then check the grain at a low light angle. Inspect the edges of a curved surface up close.",
+  "base": {
+    "format": "bluedraft.material-recipe",
+    "version": 1,
+    "name": "pebbled-grain",
+    "tile_mm": 48,
+    "seed": 6793,
+    "resolution": 1024,
+    "math": "portable-v1",
+    "base": {
+      "albedo": "#0d0e12",
+      "roughness": 0.67,
+      "metallic": 0
+    },
+    "layers": [
+      {
+        "id": "crowns",
+        "field_key": "hide",
+        "field": {
+          "kind": "cells",
+          "scale_mm": 2.6,
+          "warp": 0.31
+        },
+        "opacity": 0.72,
+        "albedo": "#17181c",
+        "roughness": 0.62,
+        "relief_mm": 0.014
+      },
+      {
+        "id": "pull",
+        "field": {
+          "kind": "noise",
+          "scale_mm": 1.09,
+          "octaves": 3,
+          "elongation": [2.8, 1],
+          "low": 0.27,
+          "high": 0.75,
+          "warp": 0.29
+        },
+        "opacity": 0.55,
+        "albedo": "#25262a",
+        "roughness": 0.52,
+        "relief_mm": 0.072
+      },
+      {
+        "id": "shoulders",
+        "field_key": "hide",
+        "field": {
+          "kind": "cells",
+          "scale_mm": 2.6,
+          "warp": 0.31,
+          "edge_mm": 0.53,
+          "edge_variation": 0.32,
+          "edge_wear": 0.38
+        },
+        "opacity": 0.84,
+        "albedo": "#38393d",
+        "roughness": 0.5,
+        "relief_mm": -0.085
+      },
+      {
+        "id": "creases",
+        "field_key": "hide",
+        "field": {
+          "kind": "cells",
+          "scale_mm": 2.6,
+          "warp": 0.31,
+          "edge_mm": 0.19,
+          "edge_variation": 0.32,
+          "edge_wear": 0.38
+        },
+        "opacity": 0.94,
+        "albedo": "#0a0a0c",
+        "roughness": 0.84,
+        "relief_mm": -0.057
+      },
+      {
+        "id": "pores",
+        "field": {
+          "kind": "noise",
+          "scale_mm": 0.29,
+          "octaves": 3,
+          "low": 0.36,
+          "high": 0.71,
+          "warp": 0.19
+        },
+        "mask": "creases",
+        "invert_mask": true,
+        "opacity": 0.64,
+        "roughness": 0.75,
+        "relief_mm": -0.033
+      },
+      {
+        "id": "polish",
+        "field": {
+          "kind": "scatter",
+          "spacing_mm": 0.34,
+          "diameter_mm": 0.51,
+          "aspect": 0.43,
+          "angle_deg": -12,
+          "spread_deg": 26
+        },
+        "mask": "shoulders",
+        "invert_mask": true,
+        "opacity": 0.45,
+        "albedo": "#404044",
+        "roughness": 0.38,
+        "relief_mm": 0.03
+      }
+    ]
+  },
+  "dials": [
+    {
+      "label": "Grain size",
+      "tip": "Scale the faces and their grooves together. Nominal spacing ranges from 1.45 to 3.95 mm.",
+      "bind": {
+        "crowns.field.scale_mm": [1.45, 3.95],
+        "shoulders.field.scale_mm": [1.45, 3.95],
+        "creases.field.scale_mm": [1.45, 3.95],
+        "shoulders.field.edge_mm": [0.31, 0.81],
+        "creases.field.edge_mm": [0.11, 0.31]
+      }
+    },
+    {
+      "label": "Distortion",
+      "tip": "Bend the cell boundaries and vary the width along each groove.",
+      "bind": {
+        "crowns.field.warp": [0.09, 0.53],
+        "shoulders.field.warp": [0.09, 0.53],
+        "creases.field.warp": [0.09, 0.53],
+        "shoulders.field.edge_variation": [0.12, 0.52],
+        "creases.field.edge_variation": [0.12, 0.52]
+      }
+    },
+    {
+      "label": "Emboss depth",
+      "tip": "Deepen the shoulder and central groove together.",
+      "bind": {
+        "shoulders.relief_mm": [-0.02, -0.14],
+        "creases.relief_mm": [-0.014, -0.092]
+      }
+    },
+    {
+      "label": "Directional grain",
+      "tip": "Increase the strength of the fine grain running across adjacent faces.",
+      "bind": {
+        "pull.opacity": [0.15, 0.95],
+        "pull.relief_mm": [0.025, 0.12]
+      }
+    },
+    {
+      "label": "Polish",
+      "tip": "Adjust the sheen of the raised grain. The recesses stay matte.",
+      "bind": {
+        "crowns.roughness": [0.81, 0.43],
+        "shoulders.roughness": [0.67, 0.33],
+        "polish.opacity": [0.15, 0.75],
+        "polish.roughness": [0.55, 0.21]
+      }
+    },
+    {
+      "label": "Pores",
+      "tip": "Adjust the fine pitting on raised faces without moving the grooves.",
+      "bind": {
+        "pores.opacity": [0.21, 0.93],
+        "pores.relief_mm": [-0.012, -0.047]
+      }
+    }
+  ],
+  "presets": [
+    {
+      "name": "graphite",
+      "values": [61, 75, 62, 82, 71, 76]
+    },
+    {
+      "name": "saddle",
+      "values": [69, 63, 59, 45, 34, 57],
+      "paint": {
+        "base": "#654332",
+        "crowns": "#995836",
+        "pull": "#a06340",
+        "shoulders": "#b2744b",
+        "creases": "#362116",
+        "polish": "#cf8853"
+      }
+    },
+    {
+      "name": "sea-glass",
+      "values": [16, 37, 25, 30, 62, 24],
+      "paint": {
+        "base": "#154244",
+        "crowns": "#2f6864",
+        "pull": "#36736c",
+        "shoulders": "#56847f",
+        "creases": "#123b3d",
+        "polish": "#77a09a"
+      }
+    }
+  ]
+}

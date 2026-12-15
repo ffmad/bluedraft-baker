@@ -1,0 +1,54 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/swatch-pollock/swatch_raw.glb",
+  "input_sha256": "b9393b3360916df05408eef3b8aa0bcb5e798389b64ca511caff50759f8a77cc",
+  "photo": "../../../../bluedraft-companion/live/swatch-pollock/refs/photo_back_macro.jpg",
+  "photo_sha256": "d199002b3f4cc2045cda50d85dd5876f7ed782002e9d2b218877397f0e7ce800",
+  "node": 10,
+  "material": "sw_battery_hatch",
+  "crop": [
+    310,
+    486,
+    242,
+    241
+  ],
+  "polygon": [
+    [
+      460,
+      531
+    ],
+    [
+      496,
+      548
+    ],
+    [
+      512,
+      577
+    ],
+    [
+      517,
+      611
+    ],
+    [
+      507,
+      644
+    ],
+    [
+      470,
+      673
+    ],
+    [
+      448,
+      535
+    ]
+  ],
+  "direction": [
+    -0.1,
+    0.2,
+    -1
+  ],
+  "zoom": 1.17,
+  "resolution": 512,
+  "rounds": 2
+}

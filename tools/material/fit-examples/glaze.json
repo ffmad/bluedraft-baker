@@ -1,0 +1,78 @@
+{
+  "format": "bluedraft.material-fit",
+  "version": 1,
+  "model": "../../../../bluedraft-companion/live/matcha-atelier/cafe_animated.glb",
+  "input_sha256": "6f21dd9385946695a739e6d7af2d4bc94f562f3017f0d69c0c29e98345efb23a",
+  "rounds": 2,
+  "resolution": 512,
+  "photo": "../../../../bluedraft-companion/live/matcha-atelier/refs/01-matcha.jpg",
+  "photo_sha256": "a12f2a9b0f13b606f4b131ea7e4e97e752074f3c89d3952e63607f3c5000c642",
+  "crop": [
+    393,
+    838,
+    225,
+    288
+  ],
+  "polygon": [
+    [
+      435,
+      906
+    ],
+    [
+      497,
+      886
+    ],
+    [
+      522,
+      909
+    ],
+    [
+      552,
+      948
+    ],
+    [
+      579,
+      988
+    ],
+    [
+      584,
+      1031
+    ],
+    [
+      573,
+      1067
+    ],
+    [
+      538,
+      1081
+    ],
+    [
+      521,
+      1069
+    ],
+    [
+      510,
+      1027
+    ],
+    [
+      496,
+      987
+    ],
+    [
+      476,
+      955
+    ],
+    [
+      447,
+      933
+    ]
+  ],
+  "node": 17,
+  "material": "Toasted porcelain",
+  "direction": [
+    0.3,
+    0.78,
+    1.2
+  ],
+  "zoom": 1.08
+}
